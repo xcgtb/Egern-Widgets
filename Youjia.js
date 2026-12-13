@@ -1,156 +1,118 @@
-/**
- * ==========================================
- * 📌 代码名称: ⛽ 全国油价及调价预测 (统一 UI 版)
- * ==========================================
- */
+// 今日油价。按北京时间解释来源页面的日期与调价窗口。
 export default async function (ctx) {
-  try {
-    // 🌟 环境变量读取：优先读取 YAML 配置中的 GAS_REGION
-    const regionParam = ctx.env.GAS_REGION || "sichuan/chengdu"; 
-    const SHOW_TREND = (ctx.env.SHOW_TREND || "true").trim() !== "false";
+  const env = ctx.env || {};
+  const region = String(env.GAS_REGION || "").trim().replace(/^\/+|\/+$/g, "") || "sichuan/chengdu";
+  const showTrend = !/^(false|0|off)$/i.test(String(env.SHOW_TREND ?? true).trim());
+  const small = ctx.widgetFamily === "systemSmall";
+  const hour = 3600000;
+  const now = Date.now();
+  const today = new Date(now + 8 * hour).toISOString().slice(0, 10);
+  const bg = { light: "#FFFFFF", dark: "#121212" };
+  const card = { light: "#F2F2F7", dark: "#1C1C1E" };
+  const ink = { light: "#1C1C1E", dark: "#FFFFFF" };
+  const muted = { light: "#636366", dark: "#AEAEB2" };
+  const gold = { light: "#986B12", dark: "#E2B650" };
+  const red = { light: "#CA3B32", dark: "#FF6961" };
+  const blue = { light: "#3A5F85", dark: "#82B4E0" };
+  const teal = { light: "#387665", dark: "#79C2AB" };
+  const text = (value, size, textColor = ink, weight = "bold") => ({
+    type: "text", text: value, font: { size, weight }, textColor, maxLines: 1, minScale: 0.75
+  });
+  const row = children => ({ type: "stack", direction: "row", alignItems: "center", gap: 5, children });
+  const spacer = { type: "spacer" };
+  const root = { type: "widget", padding: small ? 11 : [14, 16], url: "hellobike://", backgroundColor: bg };
+  const error = message => ({
+    ...root, gap: 8, refreshAfter: new Date(now + hour / 4).toISOString(),
+    children: [text("今日油价", 15), text(message, 12, muted)]
+  });
+  if (!/^[a-z0-9_-]+(?:\/[a-z0-9_-]+)?$/i.test(region)) return error("请检查油价地区代码");
 
-    // 🎨 统一 UI 规范颜色
-    const BG_MAIN = { light: '#FFFFFF', dark: '#121212' }; 
-    const BLOCK_BG = { light: '#F2F2F7', dark: '#1C1C1E' }; 
-    const TEXT_MAIN = { light: '#1C1C1E', dark: '#FFFFFF' };
-    const TEXT_SUB = { light: '#48484A', dark: '#D1D1D6' }; 
-    const TEXT_MUTED = { light: '#8E8E93', dark: '#8E8E93' }; 
-
-    const COLOR_GOLD = { light: '#B58A28', dark: '#D6A53A' }; 
-    const COLOR_RED = { light: '#CA3B32', dark: '#FF453A' };   
-    const COLOR_BLUE = { light: '#3A5F85', dark: '#5E8EB8' };  
-    const COLOR_TEAL = { light: '#628C7B', dark: '#73A491' };  
-
-    // 📅 2026 年调价日历
-    const CALENDAR_2026 = [
-      {m: 1, d: 12}, {m: 1, d: 23}, {m: 2, d: 9},  {m: 2, d: 23}, {m: 3, d: 9},  {m: 3, d: 23}, {m: 4, d: 7},  {m: 4, d: 21}, 
-      {m: 5, d: 8},  {m: 5, d: 22}, {m: 6, d: 5},  {m: 6, d: 19}, {m: 7, d: 3},  {m: 7, d: 17}, {m: 7, d: 31}, {m: 8, d: 14}, 
-      {m: 8, d: 28}, {m: 9, d: 11}, {m: 9, d: 25}, {m: 10, d: 14}, {m: 10, d: 28}, {m: 11, d: 11}, {m: 11, d: 25}, {m: 12, d: 9}, {m: 12, d: 23}
-    ];
-
-    const now = new Date(Date.now() + (new Date().getTimezoneOffset() + 480) * 60000);
-    const updateTimeStr = `${String(now.getMonth() + 1).padStart(2, "0")}.${String(now.getDate()).padStart(2, "0")} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-
-    const getNextAdjust = () => {
-      for (const item of CALENDAR_2026) {
-        const target = new Date(now.getFullYear(), item.m - 1, item.d, 23, 59, 59);
-        if (target > now) {
-          const totalHours = Math.floor((target - now) / (1000 * 60 * 60));
-          const days = Math.floor(totalHours / 24);
-          const hours = totalHours % 24;
-          const dateStr = `${String(item.m).padStart(2, "0")}.${String(item.d).padStart(2, "0")} 24:00`;
-          return { dateStr, days, hours, isUrgent: totalHours < 72, hasCountdown: true };
-        }
-      }
-      return { dateStr: "待更新", isUrgent: false, hasCountdown: false };
-    };
-
-    const nextAdjust = getNextAdjust();
-    const infoColor = nextAdjust.isUrgent ? COLOR_RED : COLOR_GOLD;
-    
-    let prices = { p92: null, p95: null, p98: null, diesel: null };
-    let regionName = "";
-    let trendInfo = "暂无数据";
-    let trendColor = TEXT_SUB; 
-
-    try {
-      const resp = await ctx.http.get(`http://m.qiyoujiage.com/${regionParam}.shtml`, { timeout: 10000 });
-      const html = await resp.text();
-      const titleMatch = html.match(/<title>([^_]+)_/);
-      if (titleMatch) regionName = titleMatch[1].trim().replace(/(油价|实时|今日|最新|价格)/g, '').trim();
-      
-      const regPrice = /<dl>[\s\S]+?<dt>(.*油)<\/dt>[\s\S]+?<dd>(.*)\(元\)<\/dd>/gm;
-      let m;
-      while ((m = regPrice.exec(html)) !== null) {
-        const val = parseFloat(m[2]);
-        if (m[1].includes("92")) prices.p92 = val;
-        if (m[1].includes("95")) prices.p95 = val;
-        if (m[1].includes("98")) prices.p98 = val;
-        if (m[1].includes("柴") || m[1].includes("0号")) prices.diesel = val;
-      }
-      
-      if (SHOW_TREND) {
-        const trendMatch = html.match(/<div class="tishi">[\s\S]*?<span>([^<]+)<\/span>[\s\S]*?<br\/>([\s\S]+?)<br\/>/);
-        if (trendMatch) {
-          const priceText = trendMatch[2];
-          let adjustDate = "近期";
-          const isUp = priceText.includes("上调");
-          const isDown = priceText.includes("下调");
-          const trendIcon = isUp ? "↑" : (isDown ? "↓" : "-");
-          trendColor = isUp ? COLOR_RED : (isDown ? COLOR_TEAL : TEXT_MUTED);
-          const allPrices = priceText.match(/[\d\.]+\s*元\/升/g);
-          let amount = allPrices && allPrices.length > 0 ? (allPrices.length >= 2 ? `${allPrices[0].match(/[\d\.]+/)[0]}-${allPrices[1].match(/[\d\.]+/)[0]}` : `${allPrices[0].match(/[\d\.]+/)[0]}`) : "";
-          trendInfo = `${trendIcon} ${amount}元/升`.trim();
-        }
-      }
-    } catch (e) {
-        trendInfo = "获取失败";
+  function parsePage(html) {
+    const clean = str => str.replace(/<[^>]*>|&nbsp;/gi, " ").trim();
+    const name = clean(html.match(/<title[^>]*>([^_<]*)/i)?.[1] || "").replace(/油价|实时|今日|最新|价格/g, "").trim();
+    const date = html.match(/<\/h1>\s*(?:<br\s*\/?>\s*)?(\d{4}-\d{2}-\d{2})/i)?.[1];
+    const prices = {};
+    const pairs = /<dt\b[^>]*>([\s\S]*?)<\/dt>\s*<dd\b[^>]*>([\s\S]*?)<\/dd>/gi;
+    let m;
+    while ((m = pairs.exec(html))) {
+      const label = clean(m[1]);
+      const key = label.includes("柴油") ? "diesel" : label.match(/(92|95|98)\s*[号#]?\s*汽油/)?.[1];
+      const price = parseFloat(clean(m[2]));
+      if (key && Number.isFinite(price) && price > 0) prices[key] = price;
     }
-
-    const priceItems = [
-      { label: "92号", val: prices.p92, color: COLOR_GOLD },
-      { label: "95号", val: prices.p95, color: COLOR_RED },
-      { label: "98号", val: prices.p98, color: COLOR_BLUE },
-      { label: "柴油", val: prices.diesel, color: COLOR_TEAL }
-    ].filter(i => i.val);
-
-    return {
-      type: "widget", 
-      padding: [14, 16],
-      url: "hellobike://",
-      backgroundColor: BG_MAIN, 
-      children: [
-        { type: "stack", direction: "row", alignItems: "center", children: [
-            { type: "stack", direction: "row", alignItems: "center", gap: 6, children: [
-                { type: "image", src: "sf-symbol:fuelpump.circle.fill", width: 16, height: 16, color: TEXT_MAIN },
-                { type: "text", text: `${regionName || "查询中"}油价`, font: { size: 15, weight: "heavy" }, textColor: TEXT_MAIN }
-            ]},
-            { type: "spacer" }, 
-            { type: "stack", direction: "row", alignItems: "center", children: [
-                { type: "text", text: "下轮调价: ", font: { size: 11, weight: "medium" }, textColor: infoColor },
-                { type: "text", text: nextAdjust.dateStr.split(' ')[0], font: { size: 11, weight: "bold" }, textColor: infoColor },
-                ...(nextAdjust.hasCountdown ? [
-                    { type: "text", text: ` (${nextAdjust.days}d${nextAdjust.hours}h)`, font: { size: 11, weight: "bold" }, textColor: infoColor }
-                ] : [])
-            ]}
-        ]},
-        { type: 'spacer', length: 12 },
-        {
-          type: "stack", direction: "row", gap: 6,
-          children: priceItems.map(row => ({
-            type: "stack", direction: "column", alignItems: "center", flex: 1, padding: [10, 0], backgroundColor: BLOCK_BG, borderRadius: 10,
-            children: [
-              { type: "text", text: row.label, font: { size: 11, weight: "heavy" }, textColor: row.color },
-              { type: "spacer", length: 4 },
-              { type: "text", text: row.val?.toFixed(2) || "--", font: { size: 15, weight: "heavy" }, textColor: TEXT_MAIN }
-            ]
-          }))
-        },
-        { type: 'spacer', length: 12 },
-        {
-          type: "stack", direction: "row", alignItems: "center",
-          children: [
-            { type: "stack", direction: "row", alignItems: "center", gap: 4, children: [
-                { type: "image", src: "sf-symbol:arrow.triangle.2.circlepath", width: 11, height: 11, color: TEXT_MUTED },
-                { type: "text", text: updateTimeStr, font: { size: 10, weight: 'bold' }, textColor: TEXT_MUTED }
-            ]},
-            { type: "spacer" },
-            { type: "stack", direction: "row", alignItems: "center", gap: 2, children: [
-                { type: "text", text: "趋势预估: ", font: { size: 10, weight: 'medium' }, textColor: TEXT_MUTED },
-                { type: "text", text: trendInfo, font: { size: 10, weight: "bold" }, textColor: trendColor, lineLimit: 1, minScale: 0.7 }
-            ]}
-          ]
-        }
-      ]
-    };
-  } catch (err) {
-    return {
-      type: 'widget', padding: [14, 16],
-      backgroundColor: { light: '#FFFFFF', dark: '#121212' }, 
-      children: [
-        { type: 'text', text: '油价异常', font: { size: 14, weight: 'heavy' }, textColor: '#FF453A' },
-        { type: 'text', text: String(err), font: { size: 10 }, textColor: '#FF453A' }
-      ]
-    };
+    if (!Object.keys(prices).length) throw new Error("无可用价格");
+    const note = html.match(/<div\b[^>]*class=["']tishi["'][^>]*>([\s\S]*?)<\/div>/i)?.[1]
+      || html.match(/var\s+tishiContent\s*=\s*["']([^"']+)/)?.[1] || "";
+    const lines = note.split(/<br\s*\/?>/i).map(clean);
+    const match = lines[0].match(/(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日\s*24(?:时|:00)/);
+    let target = null;
+    if (match) {
+      const base = date || today;
+      const month = Number(match[2]), day = Number(match[3]);
+      const year = Number(match[1]) || Number(base.slice(0, 4)) + (base.slice(5, 7) === "12" && month === 1 ? 1 : 0);
+      const midnight = Date.UTC(year, month - 1, day);
+      if (day > 0 && month >= 1 && month <= 12 && new Date(midnight).getUTCDate() === day) {
+        target = midnight + 16 * hour;
+      }
+    }
+    return { name, date, prices, target, trend: lines[1] || "", fetched: now };
   }
+
+  let data, cached = false;
+  const cacheKey = "oil." + region;
+  try {
+    const resp = await ctx.http.get("http://m.qiyoujiage.com/" + region + ".shtml", { timeout: 5000 });
+    if (resp.status >= 400) throw new Error();
+    data = parsePage(await resp.text());
+    try { ctx.storage?.setJSON(cacheKey, data); } catch {}
+  } catch {
+    try { data = ctx.storage?.getJSON(cacheKey); } catch {}
+    if (!data?.prices || !(now - data.fetched >= 0 && now - data.fetched < 24 * hour)) return error("暂时无法获取，请检查地区或网络");
+    cached = true;
+  }
+
+  const { prices, trend, target } = data;
+  const remaining = target - now;
+  const valid = remaining > 0 && remaining <= 31 * 24 * hour;
+  const hours = Math.floor(remaining / hour);
+  const countdown = hours < 1 ? "不足1小时" : (hours >= 24 ? Math.floor(hours / 24) + "天" : "") + hours % 24 + "时";
+  const next = valid ? new Date(target - 16 * hour).toISOString().slice(5, 10).replace("-", ".") : "";
+  const adjust = valid ? "调价 " + next + " · " + countdown : "调价时间待更新";
+  const up = /上调|上涨/.test(trend), down = /下调|下跌/.test(trend);
+  const amounts = trend.match(/\d+(?:\.\d+)?(?=\s*元\/升)/g);
+  let estimate = "趋势待更新", color = muted;
+  if (valid && up !== down) {
+    color = up ? red : teal;
+    estimate = (up ? "预计上调" : "预计下调") + (amounts ? " " + amounts.slice(0, 2).join("–") + "元/升" : "");
+  } else if (valid && !up && !down && /搁浅|不作调整/.test(trend)) {
+    estimate = "预计搁浅";
+  }
+  const items = [
+    ["92号", prices[92], gold], ["95号", prices[95], red],
+    ["98号", prices[98], blue], ["柴油", prices.diesel, teal]
+  ];
+  const title = (data.name || "今日") + "油价";
+  const stamp = data.date || new Date(data.fetched + 8 * hour).toISOString().slice(0, 10);
+  const source = (cached ? "缓存 " : data.date ? "价格 " : "获取 ") + stamp.slice(5).replace("-", ".");
+  const priceText = value => value?.toFixed(2) || "—";
+  const children = small ? [
+    row([text(title, 13), spacer, text(source, 9, muted)]),
+    ...items.map(([name, value, tint]) => row([text(name, 11, tint), spacer, text(priceText(value), 13)])),
+    text(showTrend && valid && estimate !== "趋势待更新" ? estimate : adjust, 10, valid ? color : muted)
+  ] : [
+    row([
+      { type: "image", src: "sf-symbol:fuelpump.circle.fill", width: 16, height: 16, color: ink },
+      text(title, 15), spacer, text(adjust, 11, valid && hours < 72 ? red : gold)
+    ]),
+    spacer,
+    row(items.map(([name, value, tint]) => ({
+      type: "stack", direction: "column", alignItems: "center", gap: 4, flex: 1,
+      padding: [10, 0], backgroundColor: card, borderRadius: 10,
+      children: [text(name, 11, tint), text(priceText(value), 16)]
+    }))),
+    spacer,
+    row([text(source + " · 元/升", 10, muted), spacer, ...(showTrend ? [text(estimate, 10, color)] : [])])
+  ];
+  const refresh = Math.min(now + (cached ? hour / 4 : hour), valid ? target : Infinity);
+  return { ...root, children, gap: small ? 4 : 5, refreshAfter: new Date(refresh).toISOString() };
 }

@@ -1,7 +1,7 @@
 name: "综合面板小组件合集"
 description: "包含黄历、油价、网络信息、服务器监控与加密货币的组件合集"
 
-# --- 环境变量配置区 (已集成：油价地区、探针参数) ---
+# --- 环境变量配置区 ---
 env_schema:
   # 1. 今日油价配置
   GAS_REGION:
@@ -13,7 +13,18 @@ env_schema:
     description: "是否显示本轮调价趋势，填写 true 或 false"
     default_value: "true"
 
-  # 2. 服务器探针配置 (Server Monitor)
+  # 2. 网络诊断
+  CHECK_SERVICES:
+    name: 影视与 AI 连通性检测
+    description: "检测六个匿名网页，旗帜为网页报告的地区，勾号为网页可达。填写 false 可关闭"
+    default_value: "true"
+
+  NETWORK_POLICY:
+    name: 出口和站点检测策略
+    description: "留空遵循现有分流，可填 Egern 策略名。右侧出口和六个站点使用该策略，左侧 IPIP 保持原分流。耗时为各自查询用时"
+    default_value: ""
+
+  # 3. 服务器探针配置 (Server Monitor)
   WIDGET_NAME:
     name: 节点名称
     description: 探针显示的节点名称
@@ -52,44 +63,49 @@ env_schema:
     default_value: "2000"
   RESET_DAY:
     name: 流量重置日
-    description: 每月几号重置流量
+    description: "填写 1 到 31，短月按月末重置。普通 VPS 从首次采样开始估算"
     default_value: "1"
 
 # --- 脚本引入区 ---
 scriptings:
   - generic:
       name: 黄历信息-HL
-      script_url: https://raw.githubusercontent.com/xcgtb/Egern-Widgets/main/HL.js
-      
+      timeout: 20
+      script_url: https://raw.githubusercontent.com/xcgtb/Egern-Widgets/main/HL.js?v=cc00688b88
+
   - generic:
       name: 今日油价-Youjia
-      script_url: https://raw.githubusercontent.com/xcgtb/Egern-Widgets/main/Youjia.js
-      
+      timeout: 20
+      script_url: https://raw.githubusercontent.com/xcgtb/Egern-Widgets/main/Youjia.js?v=7dd0d14a4d
+
   - generic:
       name: 网络高级-NetworkPro
-      script_url: https://raw.githubusercontent.com/xcgtb/Egern-Widgets/main/Network-Pro.js
-      
+      timeout: 20
+      script_url: https://raw.githubusercontent.com/xcgtb/Egern-Widgets/main/Network-Pro.js?v=613f6c3b1c
+
   - generic:
       name: 节点探针-Monitor
-      script_url: https://raw.githubusercontent.com/xcgtb/Egern-Widgets/main/Probe.js
-      
+      timeout: 20
+      script_url: https://raw.githubusercontent.com/xcgtb/Egern-Widgets/main/Probe.js?v=0eacd898fd
+
   - generic:
       name: 加密货币-Crypto
-      script_url: https://raw.githubusercontent.com/xcgtb/Egern-Widgets/main/Crypto.js
+      timeout: 20
+      script_url: https://raw.githubusercontent.com/xcgtb/Egern-Widgets/main/Crypto.js?v=5e755d27e4
 
 # --- 面板展示区 ---
 widgets:
   - name: 黄历信息-HL
     script_name: 黄历信息-HL
-    
+
   - name: 今日油价-Youjia
     script_name: 今日油价-Youjia
-    
+
   - name: 网络高级-NetworkPro
     script_name: 网络高级-NetworkPro
-    
+
   - name: 节点探针-Monitor
     script_name: 节点探针-Monitor
-    
+
   - name: 加密货币-Crypto
     script_name: 加密货币-Crypto
