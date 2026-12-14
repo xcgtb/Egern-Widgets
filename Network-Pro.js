@@ -116,7 +116,7 @@ export default async function(ctx) {
 
   const fetchLocalDelay = async () => {
     const start = Date.now();
-    try { await ctx.http.get('https://www.baidu.com', { timeout: 2000 }); return `${Date.now() - start} ms`; } catch (e) { return "超时"; }
+    try { await ctx.http.get('https://www.baidu.com/favicon.ico', { timeout: 2000 }); return `${Date.now() - start} ms`; } catch (e) { return "超时"; }
   };
 
   const fetchProxyDelay = async () => {
@@ -195,10 +195,14 @@ export default async function(ctx) {
     try { const res = await ctx.http.get('https://my.ippure.com/v1/info', { timeout: 4000 }); return safeParse(await res.text()); } catch { return {}; }
   };
 
+  const _uc = ctx.storage.getJSON('unlock_cache');
+  const _unlockFresh = _uc && _uc.ip === currentIP && Date.now() - _uc.t < 30*60*1000;
   const [fullData, purData, rNF, rDP, rTK, rGPT, rCL, rGM] = await Promise.all([
     fetchProxyFull(), fetchPurityFull(),
-    checkNetflix(), checkDisney(), checkTikTok(), checkChatGPT(), checkClaude(), checkGemini()
+    ...(_unlockFresh ? [_uc.rNF,_uc.rDP,_uc.rTK,_uc.rGPT,_uc.rCL,_uc.rGM].map(v=>Promise.resolve(v))
+      : [checkNetflix(), checkDisney(), checkTikTok(), checkChatGPT(), checkClaude(), checkGemini()])
   ]);
+  if (!_unlockFresh) ctx.storage.setJSON('unlock_cache', {t: Date.now(), ip: currentIP, rNF, rDP, rTK, rGPT, rCL, rGM});
 
   const cc = fullData.country_code || "XX";
   
@@ -307,8 +311,7 @@ export default async function(ctx) {
 
   // 7. UI 输出结构
   return {
-    type: 'widget', 
-    padding: 14,
+    type: 'widget', refreshAfter: new Date(Date.now()+15*60*1000).toISOString(), padding: 14,
     backgroundColor: C.bg, 
     children: [
       { type: 'stack', direction: 'row', alignItems: 'center', gap: 6, children: [

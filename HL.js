@@ -79,7 +79,10 @@ export default async function(ctx) {
   let apiData = {};
 
   try {
-    const resp = await ctx.http.get(`https://raw.githubusercontent.com/zqzess/openApiData/main/calendar_new/${Y}/${Y}${P(M)}.json`, { timeout: 8000 });
+    const _ck = `hl_${Y}${P(M)}${P(D)}`;
+    const _cached = ctx.storage.getJSON(_ck);
+    if (_cached) { apiData = _cached; throw 'cached'; }
+    const resp = await ctx.http.get(`https://raw.githubusercontent.com/zqzess/openApiData/main/calendar_new/${Y}/${Y}${P(M)}.json`, { timeout: 4000 });
     const json = JSON.parse(await resp.text());
     const patterns = [`${Y}-${P(M)}-${P(D)}`, `${Y}-${M}-${D}`, `${Y}/${P(M)}/${P(D)}`, `${Y}/${M}/${D}`, `${Y}${P(M)}${P(D)}`];
     const findDateData = (data) => {
@@ -98,7 +101,7 @@ export default async function(ctx) {
       }
       return null;
     };
-    apiData = findDateData(json) || {};
+    apiData = findDateData(json) || {}; if (Object.keys(apiData).length) ctx.storage.setJSON(_ck, apiData);
   } catch (e) {}
 
   const getVal = (...keys) => { for(let k of keys) if(apiData[k]) return apiData[k]; return ""; };
@@ -155,7 +158,7 @@ export default async function(ctx) {
   if (todayHoliday) finalHolidayText = `今日${todayHoliday} | 距 ${finalHolidayText}`;
 
   return {
-    type: 'widget', padding: [10, 12], url: 'calshow://', backgroundColor: C.bg, 
+    type: 'widget', refreshAfter: new Date(new Date(now).setHours(24,0,30,0)).toISOString(), padding: [10, 12], url: 'calshow://', backgroundColor: C.bg, 
     children: [
       { 
         type: 'stack', direction: 'row', alignItems: 'center', gap: 4, 

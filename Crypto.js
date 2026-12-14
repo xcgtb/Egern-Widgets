@@ -139,7 +139,7 @@ export default async function(ctx) {
 
   const family = ctx.widgetFamily;
   try {
-    const resp = await ctx.http.get(API_URL);
+    const resp = await ctx.http.get(API_URL, { timeout: 4000 });
     const pricesArray = await resp.json(); 
     const prices = {};
     for (const item of pricesArray) {
@@ -174,7 +174,8 @@ export default async function(ctx) {
       };
     }
 
-    widget.refreshAfter = new Date(Date.now() + 60 * 1000).toISOString();
+    ctx.storage.setJSON('crypto_cache', pricesArray);
+    widget.refreshAfter = new Date(Date.now() + 5 * 60 * 1000).toISOString();
     return widget;
   } catch (e) {
     return {

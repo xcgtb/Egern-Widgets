@@ -113,7 +113,7 @@ export default async function (ctx) {
     const session = await ctx.ssh.connect({
       host, port: Number(port || 22), username,
       ...(finalKey ? { privateKey: finalKey } : { password }),
-      timeout: 8000,
+      timeout: 6000,
     });
 
     const SEP = '<<SEP>>';

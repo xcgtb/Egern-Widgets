@@ -2,11 +2,11 @@
  * 📌 桌面小组件 1: ✈️ 代理检测 (像素级统一字号版)
  */
 export default async function(ctx) {
-  const BG_COLORS = [{ light: '#0D0D1A', dark: '#0D0D1A' }, { light: '#2D1B69', dark: '#2D1B69' }];
-  const C_TITLE = { light: '#FFD700', dark: '#FFD700' }; 
-  const C_SUB = { light: '#A2A2B5', dark: '#A2A2B5' };   
-  const C_GREEN = { light: '#32D74B', dark: '#32D74B' }; 
-  const C_MAIN = { light: '#FFFFFF', dark: '#FFFFFF' };
+  const BG_COLORS = [{ light: '#FFFFFF', dark: '#121212' }, { light: '#F2F2F7', dark: '#1C1C1E' }];
+  const C_TITLE = { light: '#1C1C1E', dark: '#FFFFFF' }; 
+  const C_SUB = { light: '#8E8E93', dark: '#8E8E93' };   
+  const C_GREEN = { light: '#34C759', dark: '#30D158' }; 
+  const C_MAIN = { light: '#1C1C1E', dark: '#FFFFFF' };
 
   const fmtISP = (isp) => {
     if (!isp) return "未知";
@@ -69,7 +69,7 @@ export default async function(ctx) {
   });
 
   return {
-    type: 'widget', padding: 14,
+    type: 'widget', refreshAfter: new Date(Date.now()+15*60*1000).toISOString(), padding: 14,
     backgroundGradient: { type: 'linear', colors: BG_COLORS, startPoint: { x: 0, y: 0 }, endPoint: { x: 1, y: 1 } },
     children: [
       { type: 'stack', direction: 'row', alignItems: 'center', gap: 6, children: [
@@ -80,14 +80,14 @@ export default async function(ctx) {
       ]},
       { type: 'spacer', length: 10 },
       { type: 'stack', direction: 'column', gap: 4, children: [
-          Row("house.fill", { light: '#00AAE4', dark: '#00AAE4' }, "本地 IP", lIp, C_GREEN),
-          Row("map.fill", { light: '#00AAE4', dark: '#00AAE4' }, "本地位置", lLoc, C_MAIN),
-          Row("antenna.radiowaves.left.and.right", { light: '#00AAE4', dark: '#00AAE4' }, "运营商", lIsp, C_MAIN),
+          Row("house.fill", { light: '#007AFF', dark: '#0A84FF' }, "本地 IP", lIp, C_GREEN),
+          Row("map.fill", { light: '#007AFF', dark: '#0A84FF' }, "本地位置", lLoc, C_MAIN),
+          Row("antenna.radiowaves.left.and.right", { light: '#007AFF', dark: '#0A84FF' }, "运营商", lIsp, C_MAIN),
           { type: 'spacer', length: 2 },
-          Row("network", { light: '#9945FF', dark: '#9945FF' }, "落地 IP", nIp, C_GREEN),
-          Row("mappin.and.ellipse", { light: '#9945FF', dark: '#9945FF' }, "落地位置", nLoc, C_MAIN),
-          Row("server.rack", { light: '#9945FF', dark: '#9945FF' }, "运营商", nIsp, C_MAIN),
-          Row("clock.fill", { light: '#32D74B', dark: '#32D74B' }, "执行时间", timeStr, C_GREEN)
+          Row("network", { light: '#AF52DE', dark: '#BF5AF2' }, "落地 IP", nIp, C_GREEN),
+          Row("mappin.and.ellipse", { light: '#AF52DE', dark: '#BF5AF2' }, "落地位置", nLoc, C_MAIN),
+          Row("server.rack", { light: '#AF52DE', dark: '#BF5AF2' }, "运营商", nIsp, C_MAIN),
+          Row("clock.fill", { light: '#34C759', dark: '#30D158' }, "执行时间", timeStr, C_GREEN)
       ]},
       { type: 'spacer' }
     ]

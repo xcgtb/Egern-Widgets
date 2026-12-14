@@ -2,11 +2,11 @@
  * 📌 桌面小组件 3: 📶 网络信息 (像素级统一字号版)
  */
 export default async function(ctx) {
-  const BG_COLORS = [{ light: '#0D0D1A', dark: '#0D0D1A' }, { light: '#2D1B69', dark: '#2D1B69' }];
-  const C_TITLE = { light: '#FFD700', dark: '#FFD700' };
-  const C_SUB = { light: '#A2A2B5', dark: '#A2A2B5' };
-  const C_GREEN = { light: '#32D74B', dark: '#32D74B' };
-  const C_MAIN = { light: '#FFFFFF', dark: '#FFFFFF' };
+  const BG_COLORS = [{ light: '#FFFFFF', dark: '#121212' }, { light: '#F2F2F7', dark: '#1C1C1E' }];
+  const C_TITLE = { light: '#1C1C1E', dark: '#FFFFFF' };
+  const C_SUB = { light: '#8E8E93', dark: '#8E8E93' };
+  const C_GREEN = { light: '#34C759', dark: '#30D158' };
+  const C_MAIN = { light: '#1C1C1E', dark: '#FFFFFF' };
 
   const fmtISP = (isp) => {
     if (!isp) return "未知";
@@ -70,24 +70,24 @@ export default async function(ctx) {
   });
 
   return {
-    type: 'widget', padding: 14,
+    type: 'widget', refreshAfter: new Date(Date.now()+15*60*1000).toISOString(), padding: 14,
     backgroundGradient: { type: 'linear', colors: BG_COLORS, startPoint: { x: 0, y: 0 }, endPoint: { x: 1, y: 1 } },
     children: [
       { type: 'stack', direction: 'row', alignItems: 'center', gap: 6, children: [
           { type: 'image', src: `sf-symbol:${netIcon}`, color: C_TITLE, width: 16, height: 16 },
           { type: 'text', text: '网络信息', font: { size: 14, weight: 'heavy' }, textColor: C_TITLE },
           { type: 'spacer' },
-          { type: 'text', text: 'Local & Public', font: { size: 9 }, textColor: 'rgba(255,255,255,0.2)' }
+          { type: 'text', text: 'Local & Public', font: { size: 9 }, textColor: { light: 'rgba(0,0,0,0.25)', dark: 'rgba(255,255,255,0.3)' } }
       ]},
       { type: 'spacer', length: 12 },
       { type: 'stack', direction: 'column', gap: 4, children: [
-          Row("network", { light: '#00AAE4', dark: '#00AAE4' }, "当前连接", netName, C_GREEN),
-          Row("iphone", { light: '#32D74B', dark: '#32D74B' }, "内网 IP", localIp, C_GREEN),
-          Row("wifi.router.fill", { light: '#FF9500', dark: '#FF9500' }, "路由网关", gateway, C_GREEN),
+          Row("network", { light: '#007AFF', dark: '#0A84FF' }, "当前连接", netName, C_GREEN),
+          Row("iphone", { light: '#34C759', dark: '#30D158' }, "内网 IP", localIp, C_GREEN),
+          Row("wifi.router.fill", { light: '#FF9500', dark: '#FF9F0A' }, "路由网关", gateway, C_GREEN),
           { type: 'spacer', length: 2 },
-          Row("globe", { light: '#9945FF', dark: '#9945FF' }, "直连公网", pubIp, C_GREEN),
-          Row("mappin.and.ellipse", { light: '#9945FF', dark: '#9945FF' }, "所在位置", pubLoc, C_MAIN),
-          Row("antenna.radiowaves.left.and.right", { light: '#9945FF', dark: '#9945FF' }, "运营商", pubIsp, C_MAIN)
+          Row("globe", { light: '#AF52DE', dark: '#BF5AF2' }, "直连公网", pubIp, C_GREEN),
+          Row("mappin.and.ellipse", { light: '#AF52DE', dark: '#BF5AF2' }, "所在位置", pubLoc, C_MAIN),
+          Row("antenna.radiowaves.left.and.right", { light: '#AF52DE', dark: '#BF5AF2' }, "运营商", pubIsp, C_MAIN)
       ]},
       { type: 'spacer' }
     ]

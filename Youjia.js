@@ -54,7 +54,10 @@ export default async function (ctx) {
     let trendColor = TEXT_SUB; 
 
     try {
-      const resp = await ctx.http.get(`http://m.qiyoujiage.com/${regionParam}.shtml`, { timeout: 10000 });
+      const _ck = `gas_${regionParam}`;
+      const _c = ctx.storage.getJSON(_ck);
+      if (_c && Date.now() - _c.t < 6*3600*1000) { prices = _c.prices; regionName = _c.regionName; trendInfo = _c.trendInfo; throw 'cached'; }
+      const resp = await ctx.http.get(`http://m.qiyoujiage.com/${regionParam}.shtml`, { timeout: 5000 });
       const html = await resp.text();
       const titleMatch = html.match(/<title>([^_]+)_/);
       if (titleMatch) regionName = titleMatch[1].trim().replace(/(油价|实时|今日|最新|价格)/g, '').trim();
@@ -84,9 +87,10 @@ export default async function (ctx) {
         }
       }
     } catch (e) {
-        trendInfo = "获取失败";
+        if (e !== 'cached') { const _c2 = ctx.storage.getJSON(`gas_${regionParam}`); if (_c2) { prices=_c2.prices; regionName=_c2.regionName; trendInfo=_c2.trendInfo; } else trendInfo = "获取失败"; }
     }
 
+    if (prices.p92) ctx.storage.setJSON(`gas_${regionParam}`, {t: Date.now(), prices, regionName, trendInfo});
     const priceItems = [
       { label: "92号", val: prices.p92, color: COLOR_GOLD },
       { label: "95号", val: prices.p95, color: COLOR_RED },
@@ -95,8 +99,7 @@ export default async function (ctx) {
     ].filter(i => i.val);
 
     return {
-      type: "widget", 
-      padding: [14, 16],
+      type: "widget", refreshAfter: new Date(Date.now()+6*3600*1000).toISOString(), padding: [14, 16],
       url: "hellobike://",
       backgroundColor: BG_MAIN, 
       children: [
