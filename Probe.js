@@ -41,22 +41,22 @@ export default async function (ctx) {
 
   // 🎨 统一 UI 规范颜色
   const C = {
-    bg: { light: '#FFFFFF', dark: '#121212' },       
-    barBg: { light: '#0000001A', dark: '#FFFFFF22' },
-    text: { light: '#1C1C1E', dark: '#FFFFFF' },     
-    dim: { light: '#8E8E93', dark: '#8E8E93' },      
+    bg: { light: '#0B1026', dark: '#0B1026' },       
+    barBg: { light: '#FFFFFF1F', dark: '#FFFFFF1F' },
+    text: { light: '#EAF6FF', dark: '#EAF6FF' },     
+    dim: { light: '#8FA3C8', dark: '#8FA3C8' },      
     
-    cpu: { light: '#007AFF', dark: '#0A84FF' },      
-    mem: { light: '#AF52DE', dark: '#BF5AF2' },      
-    disk: { light: '#FF9500', dark: '#FF9F0A' },     
-    netRx: { light: '#34C759', dark: '#30D158' },    
+    cpu: { light: '#22D3EE', dark: '#22D3EE' },      
+    mem: { light: '#C084FC', dark: '#C084FC' },      
+    disk: { light: '#FBBF24', dark: '#FBBF24' },     
+    netRx: { light: '#34D399', dark: '#34D399' },    
     netTx: { light: '#5856D6', dark: '#5E5CE6' },    
   };
 
   const getTrafficColor = (pct) => {
     if (pct >= 85) return { light: '#FF3B30', dark: '#FF453A' }; 
     if (pct >= 60) return { light: '#FF9500', dark: '#FF9F0A' }; 
-    return { light: '#34C759', dark: '#30D158' };                
+    return { light: '#34D399', dark: '#34D399' };                
   };
 
   const fmtBytes = (b) => {
@@ -219,7 +219,7 @@ export default async function (ctx) {
     d = { error: String(e.message || e) };
   }
 
-  const bar = (pct, color, h = 6) => {
+  const bar = (pct, color, h = 7) => {
     const segCount = 24; 
     const activeCount = Math.round((Math.max(0, Math.min(100, pct)) / 100) * segCount);
     
@@ -269,7 +269,7 @@ export default async function (ctx) {
 
   if (d.error) {
     return {
-      type: 'widget', padding: [14, 16], gap: 8, backgroundColor: C.bg,
+      type: 'widget', padding: [14, 16], gap: 8, backgroundGradient: { type: 'linear', colors: ['#0B1026', '#131A3A', '#1B1040'], startPoint: { x: 0, y: 0 }, endPoint: { x: 1, y: 1 } },
       children: [
         { type: 'text', text: '⚠️ Connection Failed', font: { size: 'headline', weight: 'bold' }, textColor: getTrafficColor(100) },
         { type: 'text', text: d.error, font: { size: 'caption1' }, textColor: C.dim, maxLines: 3 },
@@ -279,7 +279,7 @@ export default async function (ctx) {
 
   if (ctx.widgetFamily === 'systemSmall') {
     return {
-      type: 'widget', backgroundColor: C.bg, padding: [14, 16], gap: 5, 
+      type: 'widget', backgroundGradient: { type: 'linear', colors: ['#0B1026', '#131A3A', '#1B1040'], startPoint: { x: 0, y: 0 }, endPoint: { x: 1, y: 1 } }, padding: [14, 16], gap: 5, 
       children: [
         { type: 'stack', direction: 'column', gap: 1, children: [
           { type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
@@ -310,7 +310,7 @@ export default async function (ctx) {
 
   if (ctx.widgetFamily === 'systemMedium') {
     return {
-      type: 'widget', backgroundColor: C.bg, padding: [14, 16], 
+      type: 'widget', backgroundGradient: { type: 'linear', colors: ['#0B1026', '#131A3A', '#1B1040'], startPoint: { x: 0, y: 0 }, endPoint: { x: 1, y: 1 } }, padding: [14, 16], 
       children: [
         header(),
         { type: 'spacer' },
@@ -366,7 +366,7 @@ export default async function (ctx) {
   }
 
   return {
-    type: 'widget', backgroundColor: C.bg, padding: [14, 16], gap: 8, 
+    type: 'widget', backgroundGradient: { type: 'linear', colors: ['#0B1026', '#131A3A', '#1B1040'], startPoint: { x: 0, y: 0 }, endPoint: { x: 1, y: 1 } }, padding: [14, 16], gap: 8, 
     children: [
       header(),
       divider,
