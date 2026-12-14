@@ -158,24 +158,24 @@ export default async function(ctx) {
   if (todayHoliday) finalHolidayText = `今日${todayHoliday} | 距 ${finalHolidayText}`;
 
   return {
-    type: 'widget', refreshAfter: new Date(new Date(now).setHours(24,0,30,0)).toISOString(), padding: [10, 12], url: 'calshow://', backgroundColor: C.bg, 
+    type: 'widget', refreshAfter: new Date(new Date(now).setHours(24,0,30,0)).toISOString(), padding: [14, 16], url: 'calshow://', backgroundColor: C.bg, 
     children: [
       { 
         type: 'stack', direction: 'row', alignItems: 'center', gap: 4, 
         children: [
           { type: 'image', src: 'sf-symbol:calendar.circle.fill', color: C.main, width: 14, height: 14 }, 
-          { type: 'text', text: `${Y}年${M}月${D}日`, font: { size: 13, weight: 'heavy' }, textColor: C.main, minimumScaleFactor: 0.8 },
+          { type: 'text', text: `${Y}年${M}月${D}日`, font: { size: 15, weight: 'heavy' }, textColor: C.main, minimumScaleFactor: 0.8 },
           { type: 'spacer' },
           { type: 'text', text: shichenStr, font: { size: 11, weight: 'bold' }, textColor: C.muted, minimumScaleFactor: 0.8 }
         ]
       },
-      { type: 'spacer', length: 6 }, 
+      { type: 'spacer', length: 10 }, 
       {
         type: 'stack', direction: 'row', alignItems: 'center', gap: 8, 
         children: [
           {
             type: 'stack', direction: 'column', alignItems: 'center', justifyContent: 'center',
-            backgroundColor: C.cardBg, borderRadius: 10, padding: [4, 4], 
+            backgroundColor: C.cardBg, borderRadius: 12, padding: [6, 6], 
             children: [
               { type: 'text', text: `周${WEEK}`, font: { size: 10, weight: 'bold' }, textColor: C.holiday, maxLines: 1, minimumScaleFactor: 0.6 }, 
               { type: 'spacer', length: 1 },
@@ -214,10 +214,10 @@ export default async function(ctx) {
           }
         ]
       },
-      { type: 'spacer', length: 6 }, 
+      { type: 'spacer', length: 10 }, 
       {
         // ✨ 调整区：gap 提升到 6，padding 提升到 [7, 8]，让节气和节日的上下间距更协调
-        type: 'stack', direction: 'column', gap: 6, padding: [7, 8], backgroundColor: C.bubbleBg, borderRadius: 8,
+        type: 'stack', direction: 'column', gap: 6, padding: [7, 8], backgroundColor: C.bubbleBg, borderRadius: 10,
         children: [
           {
             type: 'stack', direction: 'row', alignItems: 'start', gap: 4,

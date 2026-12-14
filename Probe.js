@@ -236,7 +236,7 @@ export default async function (ctx) {
           type: 'stack', 
           flex: 1, 
           height: h, 
-          borderRadius: 1, 
+          borderRadius: 3, 
           backgroundColor: isActive ? color : C.barBg, 
           opacity: op
         };
@@ -279,7 +279,7 @@ export default async function (ctx) {
 
   if (ctx.widgetFamily === 'systemSmall') {
     return {
-      type: 'widget', backgroundColor: C.bg, padding: [12, 16], gap: 5, 
+      type: 'widget', backgroundColor: C.bg, padding: [14, 16], gap: 5, 
       children: [
         { type: 'stack', direction: 'column', gap: 1, children: [
           { type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
@@ -310,7 +310,7 @@ export default async function (ctx) {
 
   if (ctx.widgetFamily === 'systemMedium') {
     return {
-      type: 'widget', backgroundColor: C.bg, padding: [12, 16], 
+      type: 'widget', backgroundColor: C.bg, padding: [14, 16], 
       children: [
         header(),
         { type: 'spacer' },

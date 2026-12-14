@@ -303,20 +303,20 @@ export default async function(ctx) {
     type: 'stack', direction: 'row', alignItems: 'center', gap: 5,
     children: [
       { type: 'image', src: `sf-symbol:${ic}`, color: icCol, width: 11, height: 11 },
-      { type: 'text', text: label, font: { size: 10.5, weight: 'regular' }, textColor: C.dim, maxLines: 1, minScale: 0.85 }, 
+      { type: 'text', text: label, font: { size: 11, weight: 'regular' }, textColor: C.dim, maxLines: 1, minScale: 0.85 }, 
       { type: 'spacer' },
-      { type: 'text', text: val, font: { size: 10.5, weight: 'medium' }, textColor: valCol, maxLines: 1, minScale: 0.75 }
+      { type: 'text', text: val, font: { size: 11, weight: 'medium', family: 'Menlo' }, textColor: valCol, maxLines: 1, minScale: 0.75 }
     ]
   });
 
   // 7. UI 输出结构
   return {
-    type: 'widget', refreshAfter: new Date(Date.now()+15*60*1000).toISOString(), padding: 14,
+    type: 'widget', refreshAfter: new Date(Date.now()+15*60*1000).toISOString(), padding: [14, 16],
     backgroundColor: C.bg, 
     children: [
       { type: 'stack', direction: 'row', alignItems: 'center', gap: 6, children: [
           { type: 'image', src: 'sf-symbol:waveform.path.ecg', color: C.text, width: 16, height: 16 },
-          { type: 'text', text: '网络诊断雷达', font: { size: 14, weight: 'bold' }, textColor: C.text },
+          { type: 'text', text: '网络诊断雷达', font: { size: 15, weight: 'heavy' }, textColor: C.text },
           { type: 'spacer' },
           { type: 'text', text: timeStr, font: { size: 10, weight: 'medium' }, textColor: TIME_COL }
       ]},

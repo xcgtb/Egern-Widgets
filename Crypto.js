@@ -90,7 +90,7 @@ export default async function(ctx) {
   const headerBar = () => hstack([
     icon("chart.line.uptrend.xyaxis.circle.fill", 12, THEME.text),
     spacer(4),
-    txt("Crypto Dashboard", 13, "bold", THEME.text),
+    txt("Crypto Dashboard", 15, "heavy", THEME.text),
     spacer(), // 弹簧撑开，把时间推到最右侧
     dateTxt(new Date().toISOString(), "time", 10, "medium", THEME.textSec) // 右上角的时间
   ]);
@@ -123,8 +123,8 @@ export default async function(ctx) {
       txt(formatChange(change), 11, "bold", THEME.white)
     ], {
       backgroundColor: changeColor(change),
-      borderRadius: 4,           
-      padding: [3, 6, 3, 6],   
+      borderRadius: 6,           
+      padding: [4, 8, 4, 8],   
       alignItems: "center"
     });
 
