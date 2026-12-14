@@ -179,7 +179,7 @@ export default async function(ctx) {
             children: [
               { type: 'text', text: `周${WEEK}`, font: { size: 10, weight: 'bold' }, textColor: C.holiday, maxLines: 1, minimumScaleFactor: 0.6 }, 
               { type: 'spacer', length: 1 },
-              { type: 'text', text: `${D}`, font: { size: 22, weight: 'heavy', family: 'rounded' }, textColor: C.main, maxLines: 1, minimumScaleFactor: 0.6 }, 
+              { type: 'text', text: `${D}`, font: { size: 22, weight: 'heavy' }, textColor: C.main, maxLines: 1, minimumScaleFactor: 0.6 }, 
               { type: 'spacer', length: 1 },
               { type: 'text', text: obj.cn, font: { size: 10, weight: 'bold' }, textColor: C.gold, maxLines: 1, minimumScaleFactor: 0.6 } 
             ]
