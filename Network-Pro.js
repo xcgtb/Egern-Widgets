@@ -39,18 +39,36 @@ export default async function(ctx) {
   const fmtProxyISP = (isp) => {
     if (!isp) return "未知";
     let s = String(isp);
-    if (/evoxt/i.test(s)) return "Evoxt";
-    if (/it7/i.test(s)) return "IT7 Network";
-    if (/dmit/i.test(s)) return "DMIT Network";
-    if (/cloudflare/i.test(s)) return "Cloudflare";
-    if (/akamai/i.test(s)) return "Akamai";
-    if (/amazon|aws/i.test(s)) return "AWS";
-    if (/google/i.test(s)) return "Google Cloud";
-    if (/microsoft|azure/i.test(s)) return "Azure";
-    if (/alibaba|aliyun/i.test(s)) return "阿里云";
-    if (/tencent/i.test(s)) return "腾讯云";
-    if (/oracle/i.test(s)) return "Oracle Cloud";
-    return s.length > 11 ? s.substring(0, 11) + "..." : s; 
+    const MAP = [
+      [/evoxt/i,"Evoxt"],[/it7/i,"IT7"],[/dmit/i,"DMIT"],[/cloudflare/i,"Cloudflare"],
+      [/akamai/i,"Akamai"],[/amazon|aws/i,"AWS"],[/google/i,"Google"],[/microsoft|azure/i,"Azure"],
+      [/alibaba|aliyun/i,"阿里云"],[/tencent/i,"腾讯云"],[/oracle/i,"Oracle"],[/huawei/i,"华为云"],
+      [/baidu/i,"百度云"],[/volcengine|bytedance/i,"火山引擎"],[/ucloud/i,"UCloud"],
+      [/digitalocean/i,"DigitalOcean"],[/linode|akamai connected/i,"Linode"],[/vultr|choopa/i,"Vultr"],
+      [/hetzner/i,"Hetzner"],[/ovh/i,"OVH"],[/contabo/i,"Contabo"],[/racknerd/i,"RackNerd"],
+      [/bandwagon|it7|quadranet/i,"搬瓦工"],[/hosthatch/i,"HostHatch"],[/greencloud/i,"GreenCloud"],
+      [/buyvm|frantech/i,"BuyVM"],[/hostdare/i,"HostDare"],[/virmach/i,"VirMach"],
+      [/ionos|1&1/i,"IONOS"],[/scaleway/i,"Scaleway"],[/upcloud/i,"UpCloud"],
+      [/kamatera/i,"Kamatera"],[/leaseweb/i,"Leaseweb"],[/m247/i,"M247"],
+      [/datacamp|cdn77/i,"DataCamp"],[/cogent/i,"Cogent"],[/lumen|level ?3/i,"Lumen"],
+      [/ntt/i,"NTT"],[/gtt/i,"GTT"],[/zayo/i,"Zayo"],[/telstra/i,"Telstra"],
+      [/singtel/i,"Singtel"],[/starhub/i,"StarHub"],[/kddi/i,"KDDI"],[/softbank/i,"SoftBank"],
+      [/china telecom|chinanet/i,"中国电信"],[/china unicom|unicom/i,"中国联通"],
+      [/china mobile|cmcc/i,"中国移动"],[/hkt|hong kong telecom/i,"香港电讯"],
+      [/hinet|chunghwa/i,"中华电信"],[/sk broadband|skt/i,"SK宽带"],[/kt corp|korea telecom/i,"KT"],
+      [/comcast/i,"Comcast"],[/verizon/i,"Verizon"],[/at&t/i,"AT&T"],[/spectrum|charter/i,"Spectrum"],
+      [/vodafone/i,"Vodafone"],[/orange/i,"Orange"],[/deutsche telekom/i,"德国电信"],
+      [/hetzner|hosteurope/i,"Hetzner"],[/worldstream/i,"WorldStream"],[/serverius/i,"Serverius"],
+      [/psychz/i,"Psychz"],[/sharktech/i,"SharkTech"],[/terrahost|epik/i,"TerraHost"],
+      [/misaka/i,"Misaka"],[/xtom/i,"xTom"],[/v.ps|vps/i,"V.PS"],[/hytron/i,"Hytron"],
+      [/gcore/i,"Gcore"],[/fastly/i,"Fastly"],[/bunny/i,"BunnyCDN"],[/keycdn/i,"KeyCDN"],
+      [/edgecast|edgio/i,"Edgio"],[/limelight/i,"Limelight"],[/incapsula|imperva/i,"Imperva"],
+      [/sucuri/i,"Sucuri"],[/stackpath/i,"StackPath"]
+    ];
+    for (const [re,name] of MAP) if (re.test(s)) return name;
+    // 通用清洗: 去掉公司后缀
+    s = s.replace(/\b(Sdn\.?\s*Bhd\.?|Pte\.?\s*Ltd\.?|Ltd\.?|LLC|Inc\.?|Corp\.?|Corporation|Company|Co\.?|GmbH|S\.A\.?|B\.V\.?|Limited|Holdings?|Group|Technologies|Technology|Networks?|Internet|Telecommunications?|Communications?)\b/gi,"").replace(/[,，.]+$/,"").trim();
+    return s.length > 14 ? s.substring(0, 14) + "…" : s; 
   };
 
   const getFlag = (code) => {
