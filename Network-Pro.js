@@ -39,6 +39,7 @@ export default async function(ctx) {
   const fmtProxyISP = (isp) => {
     if (!isp) return "未知";
     let s = String(isp);
+    if (/evoxt/i.test(s)) return "Evoxt";
     if (/it7/i.test(s)) return "IT7 Network";
     if (/dmit/i.test(s)) return "DMIT Network";
     if (/cloudflare/i.test(s)) return "Cloudflare";

@@ -158,7 +158,7 @@ export default async function(ctx) {
   if (todayHoliday) finalHolidayText = `今日${todayHoliday} | 距 ${finalHolidayText}`;
 
   return {
-    type: 'widget', refreshAfter: new Date(new Date(now).setHours(24,0,30,0)).toISOString(), padding: [14, 16], url: 'calshow://', backgroundColor: C.bg, 
+    type: 'widget', refreshAfter: new Date(new Date(now).setHours(24,0,30,0)).toISOString(), padding: [12, 16], url: 'calshow://', backgroundColor: C.bg, 
     children: [
       { 
         type: 'stack', direction: 'row', alignItems: 'center', gap: 4, 

@@ -72,7 +72,7 @@ export default async function (ctx) {
     let y = now.getFullYear(), m = now.getMonth();
     if (now.getDate() >= resetDay) m += 1; 
     if (m > 11) { m = 0; y += 1; }
-    return `${m + 1}月${resetDay}日 00:00`;
+    return `${m + 1}月${resetDay}日`;
   };
 
   let d;
@@ -263,7 +263,7 @@ export default async function (ctx) {
       { type: 'text', text: ` 刷新于 ${d.timeStr}`, font: { size: 9, weight: 'medium' }, textColor: C.dim },
       { type: 'spacer' },
       { type: 'image', src: 'sf-symbol:calendar', color: C.dim, width: 9, height: 9 },
-      { type: 'text', text: ` 流量重置: ${d.tfReset}`, font: { size: 9, family: 'Menlo' }, textColor: C.dim },
+      { type: 'text', text: ` 重置: ${d.tfReset}`, font: { size: 9, family: 'Menlo' }, textColor: C.dim },
     ],
   };
 
