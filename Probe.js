@@ -72,7 +72,7 @@ export default async function (ctx) {
     let y = now.getFullYear(), m = now.getMonth();
     if (now.getDate() >= resetDay) m += 1; 
     if (m > 11) { m = 0; y += 1; }
-    return `${m + 1}月${resetDay}日`;
+    return `${m + 1}/${resetDay}`;
   };
 
   let d;
