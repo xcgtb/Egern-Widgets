@@ -106,7 +106,7 @@ export default async function (ctx) {
         { type: "stack", direction: "row", alignItems: "center", children: [
             { type: "stack", direction: "row", alignItems: "center", gap: 6, children: [
                 { type: "image", src: "sf-symbol:fuelpump.circle.fill", width: 16, height: 16, color: TEXT_MAIN },
-                { type: "text", text: `${regionName || "查询中"}油价`, font: { size: 16, weight: "heavy", family: "Menlo" }, textColor: TEXT_MAIN }
+                { type: "text", text: `${regionName || "查询中"}油价`, font: { size: 16, weight: "heavy", family: "rounded" }, textColor: TEXT_MAIN }
             ]},
             { type: "spacer" }, 
             { type: "stack", direction: "row", alignItems: "center", children: [
@@ -125,7 +125,7 @@ export default async function (ctx) {
             children: [
               { type: "text", text: row.label, font: { size: 11, weight: "heavy" }, textColor: row.color },
               { type: "spacer", length: 4 },
-              { type: "text", text: row.val?.toFixed(2) || "--", font: { size: 16, weight: "heavy", family: "Menlo" }, textColor: TEXT_MAIN }
+              { type: "text", text: row.val?.toFixed(2) || "--", font: { size: 16, weight: "heavy", family: "rounded" }, textColor: TEXT_MAIN }
             ]
           }))
         },

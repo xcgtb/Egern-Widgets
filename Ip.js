@@ -41,7 +41,7 @@ export default async function(ctx) {
       { type: 'image', src: `sf-symbol:${ic}`, color: icCol, width: 13, height: 13 },
       { type: 'text', text: label, font: { size: 11 }, textColor: C_SUB },
       { type: 'spacer' }, 
-      { type: 'text', text: val, font: { size: 11, weight: 'bold', family: 'Menlo' }, textColor: valCol, maxLines: 1, minScale: 0.6 }
+      { type: 'text', text: val, font: { size: 11, weight: 'bold', family: 'rounded' }, textColor: valCol, maxLines: 1, minScale: 0.6 }
     ]
   });
 
