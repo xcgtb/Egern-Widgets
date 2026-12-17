@@ -372,7 +372,7 @@ export default async function (ctx) {
           icon('server.rack', C.text, 14),
           txt(cfg.widgetName !== 'My Node' ? cfg.widgetName : cfg.host || '探针', 'headline', 'bold', C.text, { maxLines: 1, minScale: 0.6 }),
         ]},
-        txt('连接失败, 2 分钟后重试', 12, 'bold', C.red),
+        txt('连接失败, 2 分钟后重试', 13, 'bold', C.red),
         txt(d.error, 'caption1', 'regular', C.dim, { maxLines: 3 }),
       ],
     };
@@ -380,22 +380,22 @@ export default async function (ctx) {
 
   const header = () => ({
     type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
-      icon('server.rack', d.stale ? C.orange : C.text, 14),
+      icon('server.rack', d.stale ? C.orange : C.text, 15),
       txt(d.hostname, 'headline', 'bold', C.text, { maxLines: 1, minScale: 0.6 }),
       { type: 'spacer' },
-      txt(`↓${fmtBytes(d.rxRate)}/s ↑${fmtBytes(d.txRate)}/s`, 9, 'bold', C.dim, { maxLines: 1, minScale: 0.8 }),
-      txt('•', 9, 'regular', C.dim, { opacity: 0.6 }),
-      txt(d.uptime, 10, 'medium', C.dim, { maxLines: 1, minScale: 0.8 }),
+      txt(`↓${fmtBytes(d.rxRate)}/s ↑${fmtBytes(d.txRate)}/s`, 10.5, 'bold', C.dim, { maxLines: 1, minScale: 0.8 }),
+      txt('•', 10.5, 'regular', C.dim, { opacity: 0.6 }),
+      txt(d.uptime, 11, 'medium', C.dim, { maxLines: 1, minScale: 0.8 }),
     ],
   });
   const footer = {
     type: 'stack', direction: 'row', alignItems: 'center', gap: 3, children: [
-      icon('arrow.triangle.2.circlepath', d.stale ? C.orange : C.dim, 9),
+      icon('arrow.triangle.2.circlepath', d.stale ? C.orange : C.dim, 10.5),
       txt(d.stale ? `离线 · 上次 ${d.timeStr}` : `刷新 ${d.timeStr} · 负载 ${d.load}`,
-        9, 'medium', d.stale ? C.orange : C.dim, { maxLines: 1, minScale: 0.8 }),
+        10.5, 'medium', d.stale ? C.orange : C.dim, { maxLines: 1, minScale: 0.8 }),
       { type: 'spacer' },
-      icon('calendar', C.dim, 9),
-      txt(`重置 ${d.tfReset}`, 9, 'regular', C.dim, { maxLines: 1 }),
+      icon('calendar', C.dim, 10.5),
+      txt(`重置 ${d.tfReset}`, 10.5, 'regular', C.dim, { maxLines: 1 }),
     ],
   };
   const row = (ic, label, pct, color, right, size = 11, barH = 6) => ({
@@ -405,7 +405,7 @@ export default async function (ctx) {
         txt(label, size, 'bold', C.text),
         txt(`${pct % 1 ? pct.toFixed(1) : Math.round(pct)}%`, size, 'heavy', color),
         { type: 'spacer' },
-        ...(Array.isArray(right) ? right : [txt(right, size - 1, 'medium', C.dim, { maxLines: 1, minScale: 0.8 })]),
+        ...(Array.isArray(right) ? right : [txt(right, size - 1, 'semibold', C.dim, { maxLines: 1, minScale: 0.8 })]),
       ]},
       bar(pct, color, barH),
     ],
@@ -429,36 +429,36 @@ export default async function (ctx) {
 
   if (ctx.widgetFamily === 'systemSmall') {
     return {
-      type: 'widget', backgroundColor: C.bg, padding: [12, 16], gap: 4, refreshAfter,
+      type: 'widget', backgroundColor: C.bg, padding: [10, 14], gap: 3, refreshAfter,
       children: [
         { type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
-          icon('server.rack', d.stale ? C.orange : C.text, 12),
+          icon('server.rack', d.stale ? C.orange : C.text, 13),
           txt(d.hostname, 'subheadline', 'bold', C.text, { maxLines: 1, minScale: 0.7 }),
           { type: 'spacer' },
-          txt(d.uptime, 9, 'medium', C.dim, { maxLines: 1, minScale: 0.8 }),
+          txt(d.uptime, 10, 'medium', C.dim, { maxLines: 1, minScale: 0.8 }),
         ]},
-        txt(d.stale ? `离线 · ${d.timeStr}` : d.ipInfo, 9, 'bold', d.stale ? C.orange : C.dim, { maxLines: 1, minScale: 0.8 }),
+        txt(d.stale ? `离线 · ${d.timeStr}` : d.ipInfo, 10, 'bold', d.stale ? C.orange : C.dim, { maxLines: 1, minScale: 0.8 }),
         { type: 'spacer', length: 2 },
-        ...rows(10, 5, [`CPU ${d.cores}C`, 'MEM', 'DSK', 'TRAF'], false),
+        ...rows(11, 5, [`CPU ${d.cores}C`, 'MEM', 'DSK', 'TRAF'], false),
       ],
     };
   }
 
   if (ctx.widgetFamily === 'systemMedium') {
     return {
-      type: 'widget', backgroundColor: C.bg, padding: [12, 16], refreshAfter,
+      type: 'widget', backgroundColor: C.bg, padding: [10, 14], refreshAfter,
       children: [
         header(),
         { type: 'spacer' },
-        { type: 'stack', direction: 'column', gap: 6,
-          children: rows(11, 6, [`CPU ${d.cores}C`, 'MEM', 'DSK', 'TRAF']) },
+        { type: 'stack', direction: 'column', gap: 5,
+          children: rows(12.5, 6, [`CPU ${d.cores}C`, 'MEM', 'DSK', 'TRAF']) },
         { type: 'spacer' },
         footer,
       ],
     };
   }
 
-  const largeRows = rows(12, 7, [`CPU ${d.cores}C`, 'MEMORY', 'STORAGE', 'TRAFFIC']);
+  const largeRows = rows(13, 7, [`CPU ${d.cores}C`, 'MEMORY', 'STORAGE', 'TRAFFIC']);
   return {
     type: 'widget', backgroundColor: C.bg, padding: [14, 16], gap: 8, refreshAfter,
     children: [
