@@ -383,9 +383,9 @@ export default async function (ctx) {
       icon('server.rack', d.stale ? C.orange : C.text, 15),
       txt(d.hostname, 'headline', 'bold', C.text, { maxLines: 1, minScale: 0.6 }),
       { type: 'spacer' },
-      txt(`↓${fmtBytes(d.rxRate)}/s ↑${fmtBytes(d.txRate)}/s`, 11.5, 'bold', C.dim, { maxLines: 1, minScale: 0.8 }),
+      txt(`↓${fmtBytes(d.rxRate)}/s ↑${fmtBytes(d.txRate)}/s`, 11.5, 'semibold', C.text, { maxLines: 1, minScale: 0.8 }),
       txt('•', 11.5, 'regular', C.dim, { opacity: 0.6 }),
-      txt(d.uptime, 12, 'medium', C.dim, { maxLines: 1, minScale: 0.8 }),
+      txt(d.uptime, 12, 'semibold', C.text, { maxLines: 1, minScale: 0.8 }),
     ],
   });
   const footer = {
@@ -394,8 +394,8 @@ export default async function (ctx) {
       txt(d.stale ? `离线 · 上次 ${d.timeStr}` : `刷新 ${d.timeStr} · 负载 ${d.load}`,
         11, 'medium', d.stale ? C.orange : C.dim, { maxLines: 1, minScale: 0.8 }),
       { type: 'spacer' },
-      icon('calendar', C.dim, 10.5),
-      txt(`重置 ${d.tfReset}`, 11, 'regular', C.dim, { maxLines: 1 }),
+      icon('calendar', C.text, 10.5),
+      txt(`重置 ${d.tfReset}`, 11, 'semibold', C.text, { maxLines: 1 }),
     ],
   };
   const row = (ic, label, pct, color, right, size = 11, barH = 6) => ({
@@ -405,7 +405,7 @@ export default async function (ctx) {
         txt(label, size, 'bold', C.text),
         txt(`${pct % 1 ? pct.toFixed(1) : Math.round(pct)}%`, size, 'heavy', color),
         { type: 'spacer' },
-        ...(Array.isArray(right) ? right : [txt(right, size, 'medium', C.dim, { maxLines: 1, minScale: 0.8 })]),
+        ...(Array.isArray(right) ? right : [txt(right, size, 'semibold', C.text, { maxLines: 1, minScale: 0.8 })]),
       ]},
       bar(pct, color, barH),
     ],
