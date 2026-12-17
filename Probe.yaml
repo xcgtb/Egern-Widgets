@@ -42,6 +42,18 @@ env_schema:
     name: 流量重置日
     description: 每月几号重置流量
     default_value: "1"
+  TRAFFIC_MODE:
+    name: 流量口径
+    description: total=上下行合计 / out=只算出站 / in=只算入站
+    default_value: "total"
+  TRAFFIC_OFFSET_GB:
+    name: 本期流量校准 (GB)
+    description: 中途接入时与商家面板对齐的差值, 只对当前周期生效
+    default_value: "0"
+  REFRESH_MINUTES:
+    name: 刷新间隔 (分钟)
+    description: 5-60, 默认 10
+    default_value: "10"
 
 scriptings:
 - generic:

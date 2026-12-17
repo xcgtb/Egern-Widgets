@@ -1,413 +1,424 @@
 /**
  * ====================================================================
- * 🖥️ Server Monitor Widget Pro (统一 UI 版 - 仪表盘进度条)
+ * 🖥️ Server Monitor Widget Pro (白底系统风)
  * ====================================================================
  *
- * 📌 环境配置说明 (ctx.env):
+ * 环境配置 (ctx.env):
  * ------------------------
- * SERVER_HOST     : 服务器 IP 或 域名 (必填)
- * SERVER_USER     : SSH 用户名 (默认: root)
- * SERVER_PORT     : SSH 端口 (默认: 22)
+ * SERVER_HOST     : 服务器 IP 或域名 (必填)
+ * SERVER_USER     : SSH 用户名 (默认 root)
+ * SERVER_PORT     : SSH 端口 (默认 22)
  * SERVER_PASSWORD : SSH 密码 (与 SERVER_KEY 二选一)
- * SERVER_KEY      : SSH 私钥 (支持直接无脑粘贴，自动修复格式和空格)
- * WIDGET_NAME     : 小组件显示的名称 (可选，默认: My Node)
+ * SERVER_KEY      : SSH 私钥 (可直接粘贴, 自动修复格式)
+ * WIDGET_NAME     : 显示名称 (可选)
+ * REFRESH_MINUTES : 刷新间隔分钟 (默认 10, 范围 5-60)
  *
- * 📊 流量统计配置 (二选一):
+ * 流量统计 (准确性从高到低, 自动选择):
  * ------------------------
- * 方案 A (搬瓦工 API - 优先):
- * BWH_VEID        : 搬瓦工 VEID
- * BWH_API_KEY     : 搬瓦工 API KEY
+ * 1. 搬瓦工 API: BWH_VEID + BWH_API_KEY (商家计费口径)
+ * 2. 服务器上的 vnStat: 装了就自动用 (守护进程持续记录, 重启不丢;
+ *    记得把 /etc/vnstat.conf 的 MonthRotate 设成流量重置日)
+ * 3. 本地持久累计: 只统计默认路由网卡, 每次刷新累加增量并存本地,
+ *    服务器重启/改流量上限都不会清零已用流量
  *
- * 方案 B (普通 VPS 自定义设置):
- * TRAFFIC_LIMIT   : 每月流量上限，单位 GB (默认: 2000)
- * RESET_DAY       : 每月流量重置日期 (默认: 1)
+ * TRAFFIC_LIMIT   : 每月流量上限 GB (默认 2000, 按商家十进制 GB 算)
+ * RESET_DAY       : 每月流量重置日 (默认 1)
+ * TRAFFIC_MODE    : total=上下行合计(默认) / out=只算出站 / in=只算入站
+ * TRAFFIC_OFFSET_GB: 本期校准偏移 GB (默认 0)。中途接入统计时, 把商家
+ *    面板已用量与本组件差值填这里对齐; 只对当前周期生效, 下期自动失效
  * ====================================================================
  */
 export default async function (ctx) {
-  const env = ctx.env || {}; 
-  
-  const SERVER_CONFIG = {
+  const env = ctx.env || {};
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const cfg = {
     widgetName: env.WIDGET_NAME || 'My Node',
     host: env.SERVER_HOST || '',
     port: Number(env.SERVER_PORT) || 22,
     username: env.SERVER_USER || 'root',
     password: env.SERVER_PASSWORD || '',
-    privateKey: env.SERVER_KEY || '', 
+    privateKey: env.SERVER_KEY || '',
     bwhVeid: env.BWH_VEID || '',
     bwhApiKey: env.BWH_API_KEY || '',
-    trafficLimitGB: Number(env.TRAFFIC_LIMIT) || 2000,
-    resetDay: Number(env.RESET_DAY) || 1
+    trafficLimitGB: Number(env.TRAFFIC_LIMIT) > 0 ? Number(env.TRAFFIC_LIMIT) : 2000,
+    resetDay: clamp(Math.round(Number(env.RESET_DAY)) || 1, 1, 31),
+    trafficMode: ['out', 'in'].includes(env.TRAFFIC_MODE) ? env.TRAFFIC_MODE : 'total',
+    offsetGB: Number(env.TRAFFIC_OFFSET_GB) || 0,
+    refreshMin: clamp(Math.round(Number(env.REFRESH_MINUTES)) || 10, 5, 60),
   };
+  const storeKey = (kind) => `probe_${kind}_${cfg.host}_${cfg.port}`;
 
-  // 🎨 统一 UI 规范颜色
   const C = {
-    bg: { light: '#FFFFFF', dark: '#121212' },       
+    bg: { light: '#FFFFFF', dark: '#121212' },
     barBg: { light: '#0000001A', dark: '#FFFFFF22' },
-    text: { light: '#1C1C1E', dark: '#FFFFFF' },     
-    dim: { light: '#8E8E93', dark: '#8E8E93' },      
-    
-    cpu: { light: '#007AFF', dark: '#0A84FF' },      
-    mem: { light: '#AF52DE', dark: '#BF5AF2' },      
-    disk: { light: '#FF9500', dark: '#FF9F0A' },     
-    netRx: { light: '#34C759', dark: '#30D158' },    
-    netTx: { light: '#5856D6', dark: '#5E5CE6' },    
+    text: { light: '#1C1C1E', dark: '#FFFFFF' },
+    dim: { light: '#8E8E93', dark: '#8E8E93' },
+    cpu: { light: '#007AFF', dark: '#0A84FF' },
+    mem: { light: '#AF52DE', dark: '#BF5AF2' },
+    disk: { light: '#FF9500', dark: '#FF9F0A' },
+    green: { light: '#34C759', dark: '#30D158' },
+    orange: { light: '#FF9500', dark: '#FF9F0A' },
+    red: { light: '#FF3B30', dark: '#FF453A' },
   };
-
-  const getTrafficColor = (pct) => {
-    if (pct >= 85) return { light: '#FF3B30', dark: '#FF453A' }; 
-    if (pct >= 60) return { light: '#FF9500', dark: '#FF9F0A' }; 
-    return { light: '#34C759', dark: '#30D158' };                
-  };
+  // 占用过高时变色告警, 平时保持各指标原色
+  const pctColor = (base, pct, warn = 85, crit = 95) =>
+    pct >= crit ? C.red : pct >= warn ? C.orange : base;
+  const trafficColor = (pct) => pctColor(C.green, pct, 60, 85);
 
   const fmtBytes = (b) => {
-    if (b >= 1024 ** 4) return (b / 1024 ** 4).toFixed(2) + 'T';
-    if (b >= 1024 ** 3) return (b / 1024 ** 3).toFixed(2) + 'G';
-    if (b >= 1024 ** 2) return (b / 1024 ** 2).toFixed(1) + 'M';
-    if (b >= 1024)      return (b / 1024).toFixed(0) + 'K';
-    return Math.round(b) + 'B';
+    b = Math.max(0, Number(b) || 0);
+    const units = ['B', 'K', 'M', 'G', 'T'];
+    let v = b, i = 0;
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+    const s = i === 0 ? String(Math.round(v))
+      : v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2);
+    return s + units[i];
+  };
+  // 流量按商家十进制 GB 显示, 与上限口径一致
+  const fmtTraffic = (b) => {
+    const gb = Math.max(0, Number(b) || 0) / 1e9;
+    if (gb >= 1000) return (gb / 1000).toFixed(2) + 'T';
+    return (gb >= 10 ? gb.toFixed(1).replace(/\.0$/, '') : gb.toFixed(2)) + 'G';
   };
 
-  const getNextResetDate = (resetDay) => {
-    const now = new Date();
-    let y = now.getFullYear(), m = now.getMonth();
-    if (now.getDate() >= resetDay) m += 1; 
-    if (m > 11) { m = 0; y += 1; }
-    return `${m + 1}/${resetDay}`;
+  // 当前流量周期的起止 (resetDay 超过当月天数时按月末)
+  const periodOf = (now, resetDay) => {
+    const startIn = (y, m) => new Date(y, m, Math.min(resetDay, new Date(y, m + 1, 0).getDate()));
+    let start = startIn(now.getFullYear(), now.getMonth());
+    if (now < start) start = startIn(now.getFullYear(), now.getMonth() - 1);
+    const next = startIn(start.getFullYear(), start.getMonth() + 1);
+    return { start, next, id: `${start.getFullYear()}-${start.getMonth() + 1}-${start.getDate()}` };
   };
 
   let d;
   try {
-    const { host, port, username, password, privateKey, widgetName, bwhVeid, bwhApiKey, trafficLimitGB, resetDay } = SERVER_CONFIG;
-    
-    if (!host) {
-      throw new Error('未配置 SERVER_HOST 环境变量');
+    if (!cfg.host) throw new Error('未配置 SERVER_HOST');
+
+    // 私钥格式修复: 允许无换行直接粘贴
+    let finalKey = cfg.privateKey;
+    if (finalKey && typeof finalKey === 'string') {
+      const raw = finalKey.trim();
+      const head = raw.match(/-----BEGIN [A-Z ]+-----/);
+      const foot = raw.match(/-----END [A-Z ]+-----/);
+      if (head && foot) {
+        const body = raw.slice(raw.indexOf(head[0]) + head[0].length, raw.indexOf(foot[0])).replace(/\s+/g, '');
+        finalKey = `${head[0]}\n${(body.match(/.{1,64}/g) || []).join('\n')}\n${foot[0]}`;
+      } else {
+        finalKey = raw.replace(/\\n/g, '\n');
+      }
     }
 
-    // 🛠️ 新增核心修复：处理私钥格式及换行符问题
-    let finalKey = privateKey;
-    if (privateKey && typeof privateKey === 'string') {
-        const raw = privateKey.trim();
-        const headerMatch = raw.match(/-----BEGIN [A-Z ]+-----/);
-        const footerMatch = raw.match(/-----END [A-Z ]+-----/);
-        
-        if (headerMatch && footerMatch) {
-            const header = headerMatch[0];
-            const footer = footerMatch[0];
-            let body = raw.substring(raw.indexOf(header) + header.length, raw.indexOf(footer));
-            body = body.replace(/\s+/g, '');
-            const lines = body.match(/.{1,64}/g) || [];
-            finalKey = `${header}\n${lines.join('\n')}\n${footer}`;
-        } else {
-            finalKey = raw.replace(/\\n/g, '\n');
-        }
-    }
+    // IP/地区基本不变, 缓存 7 天, 省掉每次刷新在服务器上 curl ip-api
+    const locCache = ctx.storage.getJSON(storeKey('loc'));
+    const locFresh = locCache && Date.now() - locCache.ts < 7 * 86400e3;
 
-    let bwhData = null;
-    if (bwhVeid && bwhApiKey) {
-      try {
-        const resp = await ctx.http.get(`https://api.64clouds.com/v1/getServiceInfo?veid=${bwhVeid}&api_key=${bwhApiKey}`);
-        bwhData = await resp.json();
-      } catch (e) { console.log('BWH API Error:', e); }
-    }
+    // 搬瓦工 API 与 SSH 并行, 不互相等
+    const bwhPromise = (cfg.bwhVeid && cfg.bwhApiKey)
+      ? ctx.http.get(
+          `https://api.64clouds.com/v1/getServiceInfo?veid=${encodeURIComponent(cfg.bwhVeid)}&api_key=${encodeURIComponent(cfg.bwhApiKey)}`,
+          { timeout: 4000 },
+        ).then((r) => r.json()).catch(() => null)
+      : Promise.resolve(null);
 
     const session = await ctx.ssh.connect({
-      host, port: Number(port || 22), username,
-      ...(finalKey ? { privateKey: finalKey } : { password }),
+      host: cfg.host, port: cfg.port, username: cfg.username,
+      ...(finalKey ? { privateKey: finalKey } : { password: cfg.password }),
       timeout: 6000,
     });
 
+    // 只认默认路由网卡 (公网口), 私网/管理口如 eth1、docker0 都不算流量
+    const netCmd = 'IF=$(ip route show default 2>/dev/null | awk \'{print $5; exit}\'); '
+      + '[ -z "$IF" ] && IF=eth0; '
+      + 'awk -v i="$IF:" \'$1==i{print $2, $10}\' /proc/net/dev; echo "$IF"';
+    const sampleCmd = `date +%s%N; head -1 /proc/stat; ${netCmd}`;
     const SEP = '<<SEP>>';
     const cmds = [
       'hostname -s 2>/dev/null || hostname',
       'cat /proc/loadavg',
       'cat /proc/uptime',
-      'head -1 /proc/stat',
-      "awk '/MemTotal/{t=$2}/MemFree/{f=$2}/Buffers/{b=$2}/^Cached/{c=$2}END{print t,f,b,c}' /proc/meminfo",
-      'df -B1 / | tail -1',
+      "awk '/MemTotal/{t=$2}/MemAvailable/{a=$2}/MemFree/{f=$2}/Buffers/{b=$2}/^Cached/{c=$2}END{print t,a,f,b,c}' /proc/meminfo",
+      'df -P -B1 / | tail -1',
       'nproc',
-      "curl -s -m 2 http://ip-api.com/line?fields=country,city,query || echo ''",
-      "awk '/^ *(eth|en|wlan|ens|eno|bond|veth)/{rx+=$2;tx+=$10}END{print rx,tx}' /proc/net/dev",
+      locFresh ? "echo ''" : "curl -s -m 2 'http://ip-api.com/line?fields=countryCode,city,query' || echo ''",
+      'vnstat --json m 1 2>/dev/null || echo \'\'',
+      sampleCmd,
+      `sleep 1; ${sampleCmd}`,
     ];
-    const { stdout } = await session.exec(cmds.join(` && echo '${SEP}' && `));
-    await session.close();
+    let stdout;
+    try {
+      // 用 ; 分隔, 单条命令失败不拖垮整批
+      ({ stdout } = await session.exec(cmds.join(`; echo '${SEP}'; `)));
+    } finally {
+      await session.close().catch(() => {});
+    }
+    const bwhData = await bwhPromise;
+    const p = stdout.split(SEP).map((s) => s.trim());
 
-    const p = stdout.split(SEP).map(s => s.trim());
-    const hostname = widgetName !== 'My Node' ? widgetName : (p[0] || 'Server');
-    const load = (p[1] || '0 0 0').split(' ').slice(0, 3);
-    
-    const upSec = parseFloat((p[2] || '0').split(' ')[0]);
+    const hostname = cfg.widgetName !== 'My Node' ? cfg.widgetName : (p[0] || 'Server');
+    const load = (p[1] || '0').split(' ')[0];
+    const upSec = parseFloat((p[2] || '0').split(' ')[0]) || 0;
     const upDays = Math.floor(upSec / 86400);
     const upHours = Math.floor((upSec % 86400) / 3600);
     const upMins = Math.floor((upSec % 3600) / 60);
-    const uptime = upDays > 0 ? `${upDays}天 ${upHours}小时` : `${upHours}小时 ${upMins}分`;
+    const uptime = upDays >= 30 ? `${upDays}天`
+      : upDays > 0 ? `${upDays}天${upHours}时`
+      : upHours > 0 ? `${upHours}时${upMins}分` : `${upMins}分`;
 
-    const cpuNums = (p[3] || '').replace(/^cpu\s+/, '').split(/\s+/).map(Number);
-    const cpuTotal = cpuNums.reduce((a, b) => a + b, 0);
-    const cpuIdle = cpuNums[3] || 0;
-    const prevCpu = ctx.storage.getJSON('_cpu');
-    let cpuPct = 0;
-    if (prevCpu && cpuTotal > prevCpu.t) {
-      cpuPct = Math.round(((cpuTotal - prevCpu.t - (cpuIdle - prevCpu.i)) / (cpuTotal - prevCpu.t)) * 100);
-    }
-    ctx.storage.setJSON('_cpu', { t: cpuTotal, i: cpuIdle });
-    cpuPct = Math.max(0, Math.min(100, cpuPct));
-    
-    const memKB = (p[4] || '0 0 0 0').split(' ').map(Number);
-    const memTotal = memKB[0] * 1024 || 1;
-    const memFree = memKB[1] * 1024 || 0;
-    const memBuff = memKB[2] * 1024 || 0;
-    const memCache = memKB[3] * 1024 || 0;
-    const memUsed = memTotal - memFree - memBuff - memCache;
-    const memPct = Math.min(100, Math.round((memUsed / memTotal) * 100));
+    // 内存按 MemAvailable 算已用, 与 free -h 口径一致
+    const memKB = (p[3] || '').split(/\s+/).map(Number);
+    const memTotal = (memKB[0] || 0) * 1024 || 1;
+    const memAvail = memKB[1] > 0 ? memKB[1] * 1024
+      : ((memKB[2] || 0) + (memKB[3] || 0) + (memKB[4] || 0)) * 1024;
+    const memUsed = clamp(memTotal - memAvail, 0, memTotal);
+    const memPct = Math.round((memUsed / memTotal) * 100);
 
-    const df = (p[5] || '').split(/\s+/);
-    const diskTotal = Number(df[1]) || 1, diskUsed = Number(df[2]) || 0;
-    const diskPct = parseInt(df[4]) || 0;
-    const cores = parseInt(p[6]) || 1;
+    const df = (p[4] || '').split(/\s+/);
+    const diskTotal = Number(df[1]) || 1;
+    const diskUsed = Number(df[2]) || 0;
+    const diskPct = Math.round((diskUsed / diskTotal) * 100);
+    const cores = parseInt(p[5]) || 1;
 
-    let ipInfo = host;
-    let locInfo = '未知';
-    const ipApiLines = (p[7] || '').split('\n').map(s => s.trim()).filter(Boolean);
-    if (ipApiLines.length >= 3) {
-      locInfo = `${ipApiLines[0]} ${ipApiLines[1]}`.replace(/United States/g, 'US').replace(/United Kingdom/g, 'UK');
-      ipInfo = ipApiLines[2];
-    } else if (ipApiLines.length > 0) {
-      ipInfo = ipApiLines[ipApiLines.length - 1];
-    }
-
-    const nn = (p[8] || '0 0').split(' ');
-    const netRx = Number(nn[0]) || 0, netTx = Number(nn[1]) || 0;
-    const prevNet = ctx.storage.getJSON('_net');
-    const now = Date.now();
-    let rxRate = 0, txRate = 0;
-    if (prevNet && prevNet.ts) {
-      const el = (now - prevNet.ts) / 1000;
-      if (el > 0 && el < 3600) {
-        rxRate = Math.max(0, (netRx - prevNet.rx) / el);
-        txRate = Math.max(0, (netTx - prevNet.tx) / el);
+    let ipInfo = cfg.host, locInfo = '';
+    if (locFresh) {
+      ipInfo = locCache.ip || ipInfo;
+      locInfo = locCache.loc || '';
+    } else {
+      const lines = (p[6] || '').split('\n').map((s) => s.trim()).filter(Boolean);
+      if (lines.length >= 3) {
+        locInfo = `${lines[0]} ${lines[1]}`;
+        ipInfo = lines[2];
+        ctx.storage.setJSON(storeKey('loc'), { ts: Date.now(), ip: ipInfo, loc: locInfo });
       }
     }
-    ctx.storage.setJSON('_net', { rx: netRx, tx: netTx, ts: now });
 
-    let tfUsed = 0, tfTotal = 1, tfPct = 0, tfReset = '';
-    if (bwhData && bwhData.data_counter !== undefined) {
+    // 两次采样间隔 1 秒: CPU 和网速都是瞬时值, 不受刷新间隔影响
+    const parseSample = (s) => {
+      const lines = (s || '').split('\n').map((x) => x.trim()).filter(Boolean);
+      const cpu = (lines[1] || '').replace(/^cpu\s+/, '').split(/\s+/).map(Number);
+      const net = (lines[2] || '0 0').split(/\s+/).map(Number);
+      return {
+        ts: Number(lines[0]) / 1e9 || 0,
+        cpuTotal: cpu.reduce((a, b) => a + (b || 0), 0),
+        cpuIdle: (cpu[3] || 0) + (cpu[4] || 0), // idle + iowait
+        rx: net[0] || 0, tx: net[1] || 0,
+        iface: lines[3] || '',
+      };
+    };
+    const s1 = parseSample(p[8]);
+    const s2 = parseSample(p[9]);
+    const dt = s2.ts - s1.ts;
+    let cpuPct = 0, rxRate = 0, txRate = 0;
+    if (dt > 0 && s2.cpuTotal > s1.cpuTotal) {
+      const total = s2.cpuTotal - s1.cpuTotal;
+      cpuPct = clamp(Math.round((1 - (s2.cpuIdle - s1.cpuIdle) / total) * 100), 0, 100);
+      rxRate = Math.max(0, (s2.rx - s1.rx) / dt);
+      txRate = Math.max(0, (s2.tx - s1.tx) / dt);
+    }
+    const netRx = s2.rx, netTx = s2.tx;
+
+    // ---- 流量: 本地持久累计 (vnStat/BWH 不可用时的兜底, 也是校准基准) ----
+    const now = new Date();
+    const period = periodOf(now, cfg.resetDay);
+    const tfKey = storeKey('tf');
+    let tfState = ctx.storage.getJSON(tfKey);
+    if (!tfState || tfState.period !== period.id) {
+      // 新周期从 0 累计; 首次接入且本周期内开机, 网卡累计即本期已用, 直接接续
+      const bootAt = Date.now() - upSec * 1000;
+      const seed = (!tfState && bootAt >= period.start.getTime())
+        ? { usedRx: netRx, usedTx: netTx } : { usedRx: 0, usedTx: 0 };
+      tfState = { period: period.id, rx: netRx, tx: netTx, ...seed, offsetPeriod: period.id };
+    } else {
+      // 增量累加; 计数器变小 = 重启过, 当前计数全是重启后的新流量
+      tfState.usedRx += netRx >= tfState.rx ? netRx - tfState.rx : netRx;
+      tfState.usedTx += netTx >= tfState.tx ? netTx - tfState.tx : netTx;
+      tfState.rx = netRx;
+      tfState.tx = netTx;
+    }
+    ctx.storage.setJSON(tfKey, tfState);
+    const offsetBytes = (cfg.offsetGB && tfState.offsetPeriod === period.id)
+      ? cfg.offsetGB * 1e9 : 0;
+    const pickMode = (rx, tx) => cfg.trafficMode === 'out' ? tx
+      : cfg.trafficMode === 'in' ? rx : rx + tx;
+    let tfUsed = pickMode(tfState.usedRx, tfState.usedTx) + offsetBytes;
+    let tfTotal = cfg.trafficLimitGB * 1e9;
+    let tfReset = `${period.next.getMonth() + 1}/${period.next.getDate()}`;
+    let tfSource = '累计';
+
+    // vnStat: 守护进程持续记录, 比本地累计更准 (不依赖小组件刷新)
+    try {
+      const vj = JSON.parse(p[7] || '');
+      const ifaces = vj.interfaces || [];
+      const iface = ifaces.find((i) => i.name === s2.iface) || ifaces[0];
+      const months = iface && iface.traffic && iface.traffic.month;
+      const cur = months && months[months.length - 1];
+      // 只认与当前周期起始月对齐的桶 (MonthRotate 需设为重置日)
+      if (cur && cur.date
+        && cur.date.year === period.start.getFullYear()
+        && cur.date.month === period.start.getMonth() + 1) {
+        tfUsed = pickMode(cur.rx || 0, cur.tx || 0) + offsetBytes;
+        tfSource = 'vnStat';
+      }
+    } catch (e) { /* 没装 vnStat, 用本地累计 */ }
+
+    // 搬瓦工 API: 商家计费口径, 最准
+    if (bwhData && bwhData.data_counter !== undefined && bwhData.plan_monthly_data > 0) {
       tfUsed = bwhData.data_counter;
       tfTotal = bwhData.plan_monthly_data;
-      tfPct = Math.min((tfUsed / tfTotal) * 100, 100) || 0;
       const rd = new Date((bwhData.data_next_reset || 0) * 1000);
-      tfReset = `${rd.getMonth() + 1}月${rd.getDate()}日 ${String(rd.getHours()).padStart(2, '0')}:${String(rd.getMinutes()).padStart(2, '0')}`;
-      
+      if (rd.getTime() > 0) tfReset = `${rd.getMonth() + 1}/${rd.getDate()}`;
       if (bwhData.ip_addresses && bwhData.ip_addresses[0]) ipInfo = bwhData.ip_addresses[0];
       if (bwhData.node_location) locInfo = bwhData.node_location;
-    } else {
-      tfUsed = netRx + netTx;
-      tfTotal = trafficLimitGB * (1024 ** 3);
-      tfPct = Math.min((tfUsed / tfTotal) * 100, 100) || 0;
-      tfReset = getNextResetDate(resetDay);
+      tfSource = '商家';
     }
+    const tfPct = clamp((tfUsed / tfTotal) * 100, 0, 100);
 
-    const dNow = new Date();
-    const timeStr = `${String(dNow.getHours()).padStart(2, '0')}:${String(dNow.getMinutes()).padStart(2, '0')}:${String(dNow.getSeconds()).padStart(2, '0')}`;
-
+    const pad = (n) => String(n).padStart(2, '0');
     d = {
       hostname, uptime, load, cpuPct, cores,
       memTotal, memUsed, memPct, diskTotal, diskUsed, diskPct,
-      rxRate, txRate, netRx, netTx,
-      tfUsed, tfTotal, tfPct, tfReset, timeStr, ipInfo, locInfo
+      rxRate, txRate, tfUsed, tfTotal, tfPct, tfReset, tfSource,
+      timeStr: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
+      ipInfo, locInfo, stale: false,
     };
+    ctx.storage.setJSON(storeKey('last'), { ts: Date.now(), d });
   } catch (e) {
-    d = { error: String(e.message || e) };
+    // 连不上时显示上次成功数据并标注离线, 不白屏
+    const last = ctx.storage.getJSON(storeKey('last'));
+    if (last && last.d && Date.now() - last.ts < 86400e3) {
+      d = { ...last.d, stale: true };
+    } else {
+      d = { error: String((e && e.message) || e) };
+    }
   }
 
+  const refreshAfter = new Date(
+    Date.now() + (d.error || d.stale ? 2 : cfg.refreshMin) * 60e3,
+  ).toISOString();
+
   const bar = (pct, color, h = 6) => {
-    const segCount = 24; 
-    const activeCount = Math.round((Math.max(0, Math.min(100, pct)) / 100) * segCount);
-    
+    const seg = 24;
+    const active = pct > 0
+      ? Math.max(1, Math.round((clamp(pct, 0, 100) / 100) * seg)) : 0;
     return {
-      type: 'stack', 
-      direction: 'row', 
-      height: h, 
-      gap: 1.5, 
-      children: Array.from({ length: segCount }).map((_, i) => {
-        const isActive = i < activeCount;
-        const op = isActive ? (0.4 + 0.6 * (i / Math.max(activeCount - 1, 1))) : 1;
-        
-        return {
-          type: 'stack', 
-          flex: 1, 
-          height: h, 
-          borderRadius: 3, 
-          backgroundColor: isActive ? color : C.barBg, 
-          opacity: op
-        };
-      })
+      type: 'stack', direction: 'row', height: h, gap: 1.5,
+      children: Array.from({ length: seg }).map((_, i) => ({
+        type: 'stack', flex: 1, height: h, borderRadius: 3,
+        backgroundColor: i < active ? color : C.barBg,
+        opacity: i < active ? 0.4 + 0.6 * (i / Math.max(active - 1, 1)) : 1,
+      })),
     };
   };
-
   const divider = { type: 'stack', height: 1, backgroundColor: C.barBg, children: [{ type: 'spacer' }] };
-
-  const header = () => ({
-    type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
-      { type: 'image', src: 'sf-symbol:server.rack', color: C.text, width: 14, height: 14 },
-      { type: 'text', text: d.hostname, font: { size: 'headline', weight: 'bold' }, textColor: C.text, maxLines: 1, minScale: 0.6 },
-      { type: 'spacer' },
-      { type: 'text', text: `↓${fmtBytes(d.rxRate)}/s ↑${fmtBytes(d.txRate)}/s`, font: { size: 9, weight: 'bold' }, textColor: C.dim, minScale: 0.8 },
-      { type: 'text', text: '•', font: { size: 9 }, textColor: C.dim, opacity: 0.6 },
-      { type: 'text', text: d.uptime, font: { size: 10, weight: 'medium' }, textColor: C.dim, maxLines: 1, minScale: 0.8 },
-    ],
+  const txt = (text, size, weight, color, extra = {}) => ({
+    type: 'text', text, font: { size, weight }, textColor: color, ...extra,
   });
-
-  const footer = {
-    type: 'stack', direction: 'row', alignItems: 'center', children: [
-      { type: 'image', src: 'sf-symbol:arrow.triangle.2.circlepath', color: C.dim, width: 9, height: 9 },
-      { type: 'text', text: ` 刷新于 ${d.timeStr}`, font: { size: 9, weight: 'medium' }, textColor: C.dim },
-      { type: 'spacer' },
-      { type: 'image', src: 'sf-symbol:calendar', color: C.dim, width: 9, height: 9 },
-      { type: 'text', text: ` 重置: ${d.tfReset}`, font: { size: 9 }, textColor: C.dim },
-    ],
-  };
+  const icon = (name, color, size) => ({
+    type: 'image', src: `sf-symbol:${name}`, color, width: size, height: size,
+  });
 
   if (d.error) {
     return {
-      type: 'widget', padding: [14, 16], gap: 8, backgroundColor: C.bg,
+      type: 'widget', padding: [14, 16], gap: 6, backgroundColor: C.bg, refreshAfter,
       children: [
-        { type: 'text', text: '⚠️ Connection Failed', font: { size: 'headline', weight: 'bold' }, textColor: getTrafficColor(100) },
-        { type: 'text', text: d.error, font: { size: 'caption1' }, textColor: C.dim, maxLines: 3 },
+        { type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
+          icon('server.rack', C.text, 14),
+          txt(cfg.widgetName !== 'My Node' ? cfg.widgetName : cfg.host || '探针', 'headline', 'bold', C.text, { maxLines: 1, minScale: 0.6 }),
+        ]},
+        txt('连接失败, 2 分钟后重试', 12, 'bold', C.red),
+        txt(d.error, 'caption1', 'regular', C.dim, { maxLines: 3 }),
       ],
     };
   }
 
+  const header = () => ({
+    type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
+      icon('server.rack', d.stale ? C.orange : C.text, 14),
+      txt(d.hostname, 'headline', 'bold', C.text, { maxLines: 1, minScale: 0.6 }),
+      { type: 'spacer' },
+      txt(`↓${fmtBytes(d.rxRate)}/s ↑${fmtBytes(d.txRate)}/s`, 9, 'bold', C.dim, { maxLines: 1, minScale: 0.8 }),
+      txt('•', 9, 'regular', C.dim, { opacity: 0.6 }),
+      txt(d.uptime, 10, 'medium', C.dim, { maxLines: 1, minScale: 0.8 }),
+    ],
+  });
+  const footer = {
+    type: 'stack', direction: 'row', alignItems: 'center', gap: 3, children: [
+      icon('arrow.triangle.2.circlepath', d.stale ? C.orange : C.dim, 9),
+      txt(d.stale ? `离线 · 上次 ${d.timeStr}` : `刷新 ${d.timeStr} · 负载 ${d.load}`,
+        9, 'medium', d.stale ? C.orange : C.dim, { maxLines: 1, minScale: 0.8 }),
+      { type: 'spacer' },
+      icon('calendar', C.dim, 9),
+      txt(`重置 ${d.tfReset}`, 9, 'regular', C.dim, { maxLines: 1 }),
+    ],
+  };
+  const row = (ic, label, pct, color, right, size = 11, barH = 6) => ({
+    type: 'stack', direction: 'column', gap: 3, children: [
+      { type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
+        icon(ic, color, size),
+        txt(label, size, 'bold', C.text),
+        txt(`${pct % 1 ? pct.toFixed(1) : Math.round(pct)}%`, size, 'heavy', color),
+        { type: 'spacer' },
+        ...(Array.isArray(right) ? right : [txt(right, size - 1, 'medium', C.dim, { maxLines: 1, minScale: 0.8 })]),
+      ]},
+      bar(pct, color, barH),
+    ],
+  });
+  const ipRight = (size) => [
+    icon('network', C.text, size - 1),
+    txt(d.ipInfo, size - 1, 'bold', C.text, { maxLines: 1, minScale: 0.8 }),
+    ...(d.locInfo ? [txt('•', size - 1, 'regular', C.dim),
+      txt(d.locInfo, size - 1, 'bold', C.text, { maxLines: 1, minScale: 0.7 })] : []),
+  ];
+  const rows = (size, barH, labels, showIp = true) => [
+    row('cpu', labels[0], d.cpuPct, pctColor(C.cpu, d.cpuPct, 90, 98),
+      showIp ? ipRight(size) : `↓${fmtBytes(d.rxRate)}/s ↑${fmtBytes(d.txRate)}/s`, size, barH),
+    row('memorychip', labels[1], d.memPct, pctColor(C.mem, d.memPct),
+      `${fmtBytes(d.memUsed)} / ${fmtBytes(d.memTotal)}`, size, barH),
+    row('internaldrive', labels[2], d.diskPct, pctColor(C.disk, d.diskPct, 85, 95),
+      `${fmtBytes(d.diskUsed)} / ${fmtBytes(d.diskTotal)}`, size, barH),
+    row('antenna.radiowaves.left.and.right', labels[3], d.tfPct, trafficColor(d.tfPct),
+      `${fmtTraffic(d.tfUsed)} / ${fmtTraffic(d.tfTotal)}`, size, barH),
+  ];
+
   if (ctx.widgetFamily === 'systemSmall') {
     return {
-      type: 'widget', backgroundColor: C.bg, padding: [14, 16], gap: 5, 
+      type: 'widget', backgroundColor: C.bg, padding: [12, 16], gap: 4, refreshAfter,
       children: [
-        { type: 'stack', direction: 'column', gap: 1, children: [
-          { type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
-            { type: 'image', src: 'sf-symbol:server.rack', color: C.text, width: 12, height: 12 },
-            { type: 'text', text: d.hostname, font: { size: 'subheadline', weight: 'bold' }, textColor: C.text, maxLines: 1 },
-          ]},
-          { type: 'text', text: d.ipInfo, font: { size: 9, weight: 'bold' }, textColor: C.text },
+        { type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
+          icon('server.rack', d.stale ? C.orange : C.text, 12),
+          txt(d.hostname, 'subheadline', 'bold', C.text, { maxLines: 1, minScale: 0.7 }),
+          { type: 'spacer' },
+          txt(d.uptime, 9, 'medium', C.dim, { maxLines: 1, minScale: 0.8 }),
         ]},
+        txt(d.stale ? `离线 · ${d.timeStr}` : d.ipInfo, 9, 'bold', d.stale ? C.orange : C.dim, { maxLines: 1, minScale: 0.8 }),
         { type: 'spacer', length: 2 },
-        ...[
-          { ic: 'cpu', lb: 'CPU', pt: d.cpuPct, v: `${d.cpuPct}%`, c: C.cpu },
-          { ic: 'memorychip', lb: 'MEM', pt: d.memPct, v: `${d.memPct}%`, c: C.mem },
-          { ic: 'antenna.radiowaves.left.and.right', lb: 'TRAF', pt: d.tfPct, v: `${d.tfPct.toFixed(0)}%`, c: getTrafficColor(d.tfPct) }
-        ].map(i => ({
-          type: 'stack', direction: 'column', gap: 3, children: [
-            { type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
-              { type: 'image', src: `sf-symbol:${i.ic}`, color: i.c, width: 10, height: 10 },
-              { type: 'text', text: i.lb, font: { size: 10, weight: 'bold' }, textColor: C.text },
-              { type: 'spacer' },
-              { type: 'text', text: i.v, font: { size: 10, weight: 'heavy' }, textColor: i.c },
-            ]},
-            bar(i.pt, i.c, 5),
-          ]
-        }))
+        ...rows(10, 5, [`CPU ${d.cores}C`, 'MEM', 'DSK', 'TRAF'], false),
       ],
     };
   }
 
   if (ctx.widgetFamily === 'systemMedium') {
     return {
-      type: 'widget', backgroundColor: C.bg, padding: [14, 16], 
+      type: 'widget', backgroundColor: C.bg, padding: [12, 16], refreshAfter,
       children: [
         header(),
         { type: 'spacer' },
-        { type: 'stack', direction: 'column', gap: 6, children: [
-          { type: 'stack', direction: 'column', gap: 3, children: [
-            { type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
-              { type: 'image', src: 'sf-symbol:cpu', color: C.cpu, width: 11, height: 11 },
-              { type: 'text', text: `CPU ${d.cores}C`, font: { size: 11, weight: 'bold' }, textColor: C.text },
-              { type: 'text', text: `${d.cpuPct}%`, font: { size: 11, weight: 'heavy' }, textColor: C.cpu },
-              { type: 'spacer' },
-              { type: 'image', src: 'sf-symbol:network', color: C.text, width: 10, height: 10 },
-              { type: 'text', text: d.ipInfo, font: { size: 10, weight: 'bold' }, textColor: C.text },
-              { type: 'text', text: '•', font: { size: 10 }, textColor: C.dim },
-              { type: 'text', text: d.locInfo, font: { size: 10, weight: 'bold' }, textColor: C.text, maxLines: 1, minScale: 0.8 },
-            ]},
-            bar(d.cpuPct, C.cpu, 6),
-          ]},
-          { type: 'stack', direction: 'column', gap: 3, children: [
-            { type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
-              { type: 'image', src: 'sf-symbol:memorychip', color: C.mem, width: 11, height: 11 },
-              { type: 'text', text: 'MEM', font: { size: 11, weight: 'bold' }, textColor: C.text },
-              { type: 'text', text: `${d.memPct}%`, font: { size: 11, weight: 'heavy' }, textColor: C.mem },
-              { type: 'spacer' },
-              { type: 'text', text: `${fmtBytes(d.memUsed)} / ${fmtBytes(d.memTotal)}`, font: { size: 10, weight: 'medium' }, textColor: C.dim },
-            ]},
-            bar(d.memPct, C.mem, 6),
-          ]},
-          { type: 'stack', direction: 'column', gap: 3, children: [
-            { type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
-              { type: 'image', src: 'sf-symbol:internaldrive', color: C.disk, width: 11, height: 11 },
-              { type: 'text', text: 'DSK', font: { size: 11, weight: 'bold' }, textColor: C.text },
-              { type: 'text', text: `${d.diskPct}%`, font: { size: 11, weight: 'heavy' }, textColor: C.disk },
-              { type: 'spacer' },
-              { type: 'text', text: `${fmtBytes(d.diskUsed)} / ${fmtBytes(d.diskTotal)}`, font: { size: 10, weight: 'medium' }, textColor: C.dim },
-            ]},
-            bar(d.diskPct, C.disk, 6),
-          ]},
-          { type: 'stack', direction: 'column', gap: 3, children: [
-            { type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
-              { type: 'image', src: 'sf-symbol:antenna.radiowaves.left.and.right', color: getTrafficColor(d.tfPct), width: 11, height: 11 },
-              { type: 'text', text: 'TRAF', font: { size: 11, weight: 'bold' }, textColor: C.text },
-              { type: 'text', text: `${d.tfPct.toFixed(1)}%`, font: { size: 11, weight: 'heavy' }, textColor: getTrafficColor(d.tfPct) },
-              { type: 'spacer' },
-              { type: 'text', text: `${fmtBytes(d.tfUsed)} / ${fmtBytes(d.tfTotal)}`, font: { size: 10, weight: 'medium' }, textColor: C.dim },
-            ]},
-            bar(d.tfPct, getTrafficColor(d.tfPct), 6),
-          ]},
-        ]},
+        { type: 'stack', direction: 'column', gap: 6,
+          children: rows(11, 6, [`CPU ${d.cores}C`, 'MEM', 'DSK', 'TRAF']) },
         { type: 'spacer' },
         footer,
       ],
     };
   }
 
+  const largeRows = rows(12, 7, [`CPU ${d.cores}C`, 'MEMORY', 'STORAGE', 'TRAFFIC']);
   return {
-    type: 'widget', backgroundColor: C.bg, padding: [14, 16], gap: 8, 
+    type: 'widget', backgroundColor: C.bg, padding: [14, 16], gap: 8, refreshAfter,
     children: [
       header(),
-      divider,
-      { type: 'stack', direction: 'row', alignItems: 'center', gap: 6, children: [
-        { type: 'image', src: 'sf-symbol:cpu', color: C.cpu, width: 14, height: 14 },
-        { type: 'text', text: `CPU ${d.cores}C`, font: { size: 12, weight: 'bold' }, textColor: C.text },
-        { type: 'text', text: `${d.cpuPct}%`, font: { size: 12, weight: 'heavy' }, textColor: C.cpu },
-        { type: 'spacer' },
-        { type: 'image', src: 'sf-symbol:network', color: C.text, width: 11, height: 11 },
-        { type: 'text', text: d.ipInfo, font: { size: 11, weight: 'bold' }, textColor: C.text },
-        { type: 'text', text: '•', font: { size: 11 }, textColor: C.dim },
-        { type: 'text', text: d.locInfo, font: { size: 11, weight: 'bold' }, textColor: C.text, maxLines: 1 },
-      ]},
-      bar(d.cpuPct, C.cpu, 7),
-      divider,
-      { type: 'stack', direction: 'row', alignItems: 'center', gap: 6, children: [
-        { type: 'image', src: 'sf-symbol:memorychip', color: C.mem, width: 14, height: 14 },
-        { type: 'text', text: 'MEMORY', font: { size: 12, weight: 'bold' }, textColor: C.text },
-        { type: 'text', text: `${d.memPct}%`, font: { size: 12, weight: 'heavy' }, textColor: C.mem },
-        { type: 'spacer' },
-        { type: 'text', text: `${fmtBytes(d.memUsed)} / ${fmtBytes(d.memTotal)}`, font: { size: 11, weight: 'medium' }, textColor: C.dim },
-      ]},
-      bar(d.memPct, C.mem, 7),
-      divider,
-      { type: 'stack', direction: 'row', alignItems: 'center', gap: 6, children: [
-        { type: 'image', src: 'sf-symbol:internaldrive', color: C.disk, width: 14, height: 14 },
-        { type: 'text', text: 'STORAGE', font: { size: 12, weight: 'bold' }, textColor: C.text },
-        { type: 'text', text: `${d.diskPct}%`, font: { size: 12, weight: 'heavy' }, textColor: C.disk },
-        { type: 'spacer' },
-        { type: 'text', text: `${fmtBytes(d.diskUsed)} / ${fmtBytes(d.diskTotal)}`, font: { size: 11, weight: 'medium' }, textColor: C.dim },
-      ]},
-      bar(d.diskPct, C.disk, 7),
-      divider,
-      { type: 'stack', direction: 'row', alignItems: 'center', gap: 6, children: [
-        { type: 'image', src: 'sf-symbol:antenna.radiowaves.left.and.right', color: getTrafficColor(d.tfPct), width: 14, height: 14 },
-        { type: 'text', text: 'TRAFFIC', font: { size: 12, weight: 'bold' }, textColor: C.text },
-        { type: 'text', text: `${d.tfPct.toFixed(1)}%`, font: { size: 12, weight: 'heavy' }, textColor: getTrafficColor(d.tfPct) },
-        { type: 'spacer' },
-        { type: 'text', text: `${fmtBytes(d.tfUsed)} / ${fmtBytes(d.tfTotal)}`, font: { size: 11, weight: 'medium' }, textColor: C.dim },
-      ]},
-      bar(d.tfPct, getTrafficColor(d.tfPct), 7),
+      divider, largeRows[0],
+      divider, largeRows[1],
+      divider, largeRows[2],
+      divider, largeRows[3],
       { type: 'spacer' },
       footer,
     ],
