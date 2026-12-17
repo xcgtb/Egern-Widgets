@@ -379,31 +379,31 @@ export default async function (ctx) {
   }
 
   const header = () => ({
-    type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
-      icon('server.rack', d.stale ? C.orange : C.text, 15),
-      txt(d.hostname, 'headline', 'bold', C.text, { maxLines: 1, minScale: 0.6 }),
+    type: 'stack', direction: 'row', alignItems: 'center', gap: 6, children: [
+      icon('server.rack', d.stale ? C.orange : C.text, 16),
+      txt(d.hostname, 15, 'heavy', C.text, { maxLines: 1, minScale: 0.6 }),
       { type: 'spacer' },
-      txt(`↓${fmtBytes(d.rxRate)}/s ↑${fmtBytes(d.txRate)}/s`, 11.5, 'semibold', C.text, { maxLines: 1, minScale: 0.8 }),
-      txt('•', 11.5, 'regular', C.dim, { opacity: 0.6 }),
-      txt(d.uptime, 12, 'semibold', C.text, { maxLines: 1, minScale: 0.8 }),
+      txt(`↓${fmtBytes(d.rxRate)}/s ↑${fmtBytes(d.txRate)}/s`, 10.5, 'medium', C.dim, { maxLines: 1, minScale: 0.8 }),
+      txt('•', 10.5, 'regular', C.dim, { opacity: 0.6 }),
+      txt(d.uptime, 10.5, 'medium', C.dim, { maxLines: 1, minScale: 0.8 }),
     ],
   });
   const footer = {
     type: 'stack', direction: 'row', alignItems: 'center', gap: 3, children: [
-      icon('arrow.triangle.2.circlepath', d.stale ? C.orange : C.dim, 10.5),
+      icon('arrow.triangle.2.circlepath', d.stale ? C.orange : C.dim, 10),
       txt(d.stale ? `离线 · 上次 ${d.timeStr}` : `刷新 ${d.timeStr} · 负载 ${d.load}`,
-        11, 'medium', d.stale ? C.orange : C.dim, { maxLines: 1, minScale: 0.8 }),
+        10, 'medium', d.stale ? C.orange : C.dim, { maxLines: 1, minScale: 0.8 }),
       { type: 'spacer' },
-      icon('calendar', C.text, 10.5),
-      txt(`重置 ${d.tfReset}`, 11, 'semibold', C.text, { maxLines: 1 }),
+      icon('calendar', C.dim, 10),
+      txt(`重置 ${d.tfReset}`, 10, 'medium', C.dim, { maxLines: 1 }),
     ],
   };
   const row = (ic, label, pct, color, right, size = 11, barH = 6) => ({
     type: 'stack', direction: 'column', gap: 3, children: [
       { type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
         icon(ic, color, size),
-        txt(label, size, 'bold', C.text),
-        txt(`${pct % 1 ? pct.toFixed(1) : Math.round(pct)}%`, size, 'heavy', color),
+        txt(label, size, 'regular', C.dim),
+        txt(`${pct % 1 ? pct.toFixed(1) : Math.round(pct)}%`, size, 'semibold', color),
         { type: 'spacer' },
         ...(Array.isArray(right) ? right : [txt(right, size, 'semibold', C.text, { maxLines: 1, minScale: 0.8 })]),
       ]},
@@ -411,10 +411,10 @@ export default async function (ctx) {
     ],
   });
   const ipRight = (size) => [
-    icon('network', C.text, size - 1),
-    txt(d.ipInfo, size - 1, 'bold', C.text, { maxLines: 1, minScale: 0.8 }),
-    ...(d.locInfo ? [txt('•', size - 1, 'regular', C.dim),
-      txt(d.locInfo, size - 1, 'bold', C.text, { maxLines: 1, minScale: 0.7 })] : []),
+    icon('network', C.text, size),
+    txt(d.ipInfo, size, 'semibold', C.text, { maxLines: 1, minScale: 0.8 }),
+    ...(d.locInfo ? [txt('•', size, 'regular', C.dim),
+      txt(d.locInfo, size, 'semibold', C.text, { maxLines: 1, minScale: 0.7 })] : []),
   ];
   const rows = (size, barH, labels, showIp = true) => [
     row('cpu', labels[0], d.cpuPct, pctColor(C.cpu, d.cpuPct, 90, 98),
@@ -439,26 +439,26 @@ export default async function (ctx) {
         ]},
         txt(d.stale ? `离线 · ${d.timeStr}` : d.ipInfo, 10, 'bold', d.stale ? C.orange : C.dim, { maxLines: 1, minScale: 0.8 }),
         { type: 'spacer', length: 2 },
-        ...rows(11, 5, [`CPU ${d.cores}C`, 'MEM', 'DSK', 'TRAF'], false),
+        ...rows(10.5, 5, [`CPU ${d.cores}C`, 'MEM', 'DSK', 'TRAF'], false),
       ],
     };
   }
 
   if (ctx.widgetFamily === 'systemMedium') {
     return {
-      type: 'widget', backgroundColor: C.bg, padding: [10, 14], refreshAfter,
+      type: 'widget', backgroundColor: C.bg, padding: [14, 16], refreshAfter,
       children: [
         header(),
         { type: 'spacer' },
         { type: 'stack', direction: 'column', gap: 5,
-          children: rows(12.5, 6, [`CPU ${d.cores}C`, 'MEM', 'DSK', 'TRAF']) },
+          children: rows(11, 5, [`CPU ${d.cores}C`, 'MEM', 'DSK', 'TRAF']) },
         { type: 'spacer' },
         footer,
       ],
     };
   }
 
-  const largeRows = rows(13, 7, [`CPU ${d.cores}C`, 'MEMORY', 'STORAGE', 'TRAFFIC']);
+  const largeRows = rows(12, 6, [`CPU ${d.cores}C`, 'MEMORY', 'STORAGE', 'TRAFFIC']);
   return {
     type: 'widget', backgroundColor: C.bg, padding: [14, 16], gap: 8, refreshAfter,
     children: [
