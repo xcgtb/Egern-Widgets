@@ -15,13 +15,15 @@
  *
  * 流量统计 (准确性从高到低, 自动选择):
  * ------------------------
- * 1. 搬瓦工 API: BWH_VEID + BWH_API_KEY (商家计费口径)
+ * 1. 商家 API: Evoxt (EVOXT_USERNAME + EVOXT_PUBLIC_KEY + EVOXT_PRIVATE_KEY,
+ *    在 Evoxt 控制台 API 凭据页获取, 并把服务器公网 IP 加入授权 IP 列表;
+ *    请求经 SSH 从服务器发出, 来源 IP 固定) 或搬瓦工 (BWH_VEID + BWH_API_KEY)
  * 2. 服务器上的 vnStat: 装了就自动用 (守护进程持续记录, 重启不丢;
  *    记得把 /etc/vnstat.conf 的 MonthRotate 设成流量重置日)
  * 3. 本地持久累计: 只统计默认路由网卡, 每次刷新累加增量并存本地,
  *    服务器重启/改流量上限都不会清零已用流量
  *
- * TRAFFIC_LIMIT   : 每月流量上限 GB (默认 2000, 按商家十进制 GB 算)
+ * TRAFFIC_LIMIT   : 每月流量上限 GB (默认 2000)
  * RESET_DAY       : 每月流量重置日 (默认 1)
  * TRAFFIC_MODE    : total=上下行合计(默认) / out=只算出站 / in=只算入站
  * TRAFFIC_OFFSET_GB: 本期校准偏移 GB (默认 0)。中途接入统计时, 把商家
@@ -38,6 +40,10 @@ export default async function (ctx) {
     username: env.SERVER_USER || 'root',
     password: env.SERVER_PASSWORD || '',
     privateKey: env.SERVER_KEY || '',
+    evoxtUser: env.EVOXT_USERNAME || '',
+    evoxtPub: env.EVOXT_PUBLIC_KEY || '',
+    evoxtPriv: env.EVOXT_PRIVATE_KEY || '',
+    evoxtIp: env.EVOXT_SERVER_IP || '',
     bwhVeid: env.BWH_VEID || '',
     bwhApiKey: env.BWH_API_KEY || '',
     trafficLimitGB: Number(env.TRAFFIC_LIMIT) > 0 ? Number(env.TRAFFIC_LIMIT) : 2000,
@@ -74,9 +80,9 @@ export default async function (ctx) {
       : v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2);
     return s + units[i];
   };
-  // 流量按商家十进制 GB 显示, 与上限口径一致
+  // 流量按二进制 GB 显示, 与 Evoxt 面板口径一致
   const fmtTraffic = (b) => {
-    const gb = Math.max(0, Number(b) || 0) / 1e9;
+    const gb = Math.max(0, Number(b) || 0) / 1024 ** 3;
     if (gb >= 1000) return (gb / 1000).toFixed(2) + 'T';
     return (gb >= 10 ? gb.toFixed(1).replace(/\.0$/, '') : gb.toFixed(2)) + 'G';
   };
@@ -131,6 +137,23 @@ export default async function (ctx) {
       + '[ -z "$IF" ] && IF=eth0; '
       + 'awk -v i="$IF:" \'$1==i{print $2, $10}\' /proc/net/dev; echo "$IF"';
     const sampleCmd = `date +%s%N; head -1 /proc/stat; ${netCmd}`;
+    // Evoxt API 经 SSH 从服务器发出: 授权 IP 只需填服务器公网 IP, 不受手机 IP 变化影响
+    const b64 = (str) => {
+      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+      let out = '';
+      for (let i = 0; i < str.length; i += 3) {
+        const a = str.charCodeAt(i), b = str.charCodeAt(i + 1), c = str.charCodeAt(i + 2);
+        out += chars[a >> 2] + chars[((a & 3) << 4) | (b >> 4)]
+          + (isNaN(b) ? '=' : chars[((b & 15) << 2) | (c >> 6)])
+          + (isNaN(c) ? '=' : chars[c & 63]);
+      }
+      return out;
+    };
+    const evoxtCmd = (cfg.evoxtUser && cfg.evoxtPub && cfg.evoxtPriv)
+      ? `curl -s -m 4 -H 'Authorization: Basic ${b64(`${cfg.evoxtPub}:${cfg.evoxtPriv}`)}' `
+        + `'https://api.evoxt.com/listserver?username=${encodeURIComponent(cfg.evoxtUser)}`
+        + `&serverip=${encodeURIComponent(cfg.evoxtIp || cfg.host)}' || echo ''`
+      : "echo ''";
     const SEP = '<<SEP>>';
     const cmds = [
       'hostname -s 2>/dev/null || hostname',
@@ -143,6 +166,7 @@ export default async function (ctx) {
       'vnstat --json m 1 2>/dev/null || echo \'\'',
       sampleCmd,
       `sleep 1; ${sampleCmd}`,
+      evoxtCmd,
     ];
     let stdout;
     try {
@@ -236,11 +260,11 @@ export default async function (ctx) {
     }
     ctx.storage.setJSON(tfKey, tfState);
     const offsetBytes = (cfg.offsetGB && tfState.offsetPeriod === period.id)
-      ? cfg.offsetGB * 1e9 : 0;
+      ? cfg.offsetGB * 1024 ** 3 : 0;
     const pickMode = (rx, tx) => cfg.trafficMode === 'out' ? tx
       : cfg.trafficMode === 'in' ? rx : rx + tx;
     let tfUsed = pickMode(tfState.usedRx, tfState.usedTx) + offsetBytes;
-    let tfTotal = cfg.trafficLimitGB * 1e9;
+    let tfTotal = cfg.trafficLimitGB * 1024 ** 3;
     let tfReset = `${period.next.getMonth() + 1}/${period.next.getDate()}`;
     let tfSource = '累计';
 
@@ -260,8 +284,32 @@ export default async function (ctx) {
       }
     } catch (e) { /* 没装 vnStat, 用本地累计 */ }
 
+    // Evoxt API: 商家计费口径, 最准 (used_bandwidth/bandwidth 单位为二进制 GB)
+    try {
+      const findField = (obj, key) => {
+        if (!obj || typeof obj !== 'object') return undefined;
+        if (obj[key] !== undefined) return obj[key];
+        for (const v of Object.values(obj)) {
+          const r = findField(v, key);
+          if (r !== undefined) return r;
+        }
+        return undefined;
+      };
+      const ej = JSON.parse(p[10] || '');
+      const usedGB = Number(findField(ej, 'used_bandwidth'));
+      if (isFinite(usedGB)) {
+        tfUsed = usedGB * 1024 ** 3;
+        const totalGB = Number(findField(ej, 'bandwidth'));
+        if (totalGB > 0) tfTotal = totalGB * 1024 ** 3;
+        const due = String(findField(ej, 'nextduedate') || '');
+        const m = due.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (m) tfReset = `${Number(m[2])}/${Number(m[3])}`;
+        tfSource = 'Evoxt';
+      }
+    } catch (e) { /* 未配置或调用失败, 用下面的来源 */ }
+
     // 搬瓦工 API: 商家计费口径, 最准
-    if (bwhData && bwhData.data_counter !== undefined && bwhData.plan_monthly_data > 0) {
+    if (tfSource !== 'Evoxt' && bwhData && bwhData.data_counter !== undefined && bwhData.plan_monthly_data > 0) {
       tfUsed = bwhData.data_counter;
       tfTotal = bwhData.plan_monthly_data;
       const rd = new Date((bwhData.data_next_reset || 0) * 1000);

@@ -26,6 +26,22 @@ env_schema:
     name: 私钥
     description: SSH 私钥（与密码二选一）
     default_value: ""
+  EVOXT_USERNAME:
+    name: Evoxt 用户名
+    description: Evoxt 控制台 API 凭据页的用户名 (选填, 填了走商家流量)
+    default_value: ""
+  EVOXT_PUBLIC_KEY:
+    name: Evoxt API 公钥
+    description: Evoxt 控制台 API 凭据页的公钥
+    default_value: ""
+  EVOXT_PRIVATE_KEY:
+    name: Evoxt API 私钥
+    description: Evoxt 控制台 API 凭据页的私钥, 只填本地不要分享
+    default_value: ""
+  EVOXT_SERVER_IP:
+    name: Evoxt 服务器 IP
+    description: 选填, 默认用主机地址; 主机填域名时这里填公网 IP
+    default_value: ""
   BWH_VEID:
     name: 搬瓦工 VEID
     description: 填写搬瓦工的 VEID (选填)
