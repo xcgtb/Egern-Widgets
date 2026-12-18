@@ -383,27 +383,27 @@ export default async function (ctx) {
       icon('server.rack', d.stale ? C.orange : C.text, 16),
       txt(d.hostname, 15, 'heavy', C.text, { maxLines: 1, minScale: 0.6 }),
       { type: 'spacer' },
-      txt(`↓${fmtBytes(d.rxRate)}/s ↑${fmtBytes(d.txRate)}/s`, 10.5, 'medium', C.dim, { maxLines: 1, minScale: 0.8 }),
+      txt(`↓${fmtBytes(d.rxRate)}/s ↑${fmtBytes(d.txRate)}/s`, 10.5, 'semibold', C.text, { maxLines: 1, minScale: 0.8 }),
       txt('•', 10.5, 'regular', C.dim, { opacity: 0.6 }),
-      txt(d.uptime, 10.5, 'medium', C.dim, { maxLines: 1, minScale: 0.8 }),
+      txt(d.uptime, 10.5, 'semibold', C.text, { maxLines: 1, minScale: 0.8 }),
     ],
   });
   const footer = {
     type: 'stack', direction: 'row', alignItems: 'center', gap: 3, children: [
-      icon('arrow.triangle.2.circlepath', d.stale ? C.orange : C.dim, 10),
+      icon('arrow.triangle.2.circlepath', d.stale ? C.orange : C.text, 10),
       txt(d.stale ? `离线 · 上次 ${d.timeStr}` : `刷新 ${d.timeStr} · 负载 ${d.load}`,
-        10, 'medium', d.stale ? C.orange : C.dim, { maxLines: 1, minScale: 0.8 }),
+        10, 'semibold', d.stale ? C.orange : C.text, { maxLines: 1, minScale: 0.8 }),
       { type: 'spacer' },
-      icon('calendar', C.dim, 10),
-      txt(`重置 ${d.tfReset}`, 10, 'medium', C.dim, { maxLines: 1 }),
+      icon('calendar', C.text, 10),
+      txt(`重置 ${d.tfReset}`, 10, 'semibold', C.text, { maxLines: 1 }),
     ],
   };
   const row = (ic, label, pct, color, right, size = 11, barH = 6) => ({
     type: 'stack', direction: 'column', gap: 3, children: [
       { type: 'stack', direction: 'row', alignItems: 'center', gap: 4, children: [
         icon(ic, color, size),
-        txt(label, size, 'regular', C.dim),
-        txt(`${pct % 1 ? pct.toFixed(1) : Math.round(pct)}%`, size, 'semibold', color),
+        txt(label, size, 'bold', C.text),
+        txt(`${pct % 1 ? pct.toFixed(1) : Math.round(pct)}%`, size, 'heavy', color),
         { type: 'spacer' },
         ...(Array.isArray(right) ? right : [txt(right, size, 'semibold', C.text, { maxLines: 1, minScale: 0.8 })]),
       ]},
@@ -435,9 +435,9 @@ export default async function (ctx) {
           icon('server.rack', d.stale ? C.orange : C.text, 13),
           txt(d.hostname, 'subheadline', 'bold', C.text, { maxLines: 1, minScale: 0.7 }),
           { type: 'spacer' },
-          txt(d.uptime, 10, 'medium', C.dim, { maxLines: 1, minScale: 0.8 }),
+          txt(d.uptime, 10, 'semibold', C.text, { maxLines: 1, minScale: 0.8 }),
         ]},
-        txt(d.stale ? `离线 · ${d.timeStr}` : d.ipInfo, 10, 'bold', d.stale ? C.orange : C.dim, { maxLines: 1, minScale: 0.8 }),
+        txt(d.stale ? `离线 · ${d.timeStr}` : d.ipInfo, 10, 'bold', d.stale ? C.orange : C.text, { maxLines: 1, minScale: 0.8 }),
         { type: 'spacer', length: 2 },
         ...rows(10.5, 5, [`CPU ${d.cores}C`, 'MEM', 'DSK', 'TRAF'], false),
       ],
